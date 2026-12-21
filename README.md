@@ -83,12 +83,13 @@ Bring your own Windows image and license. This repository does not contain Windo
 
 ## Which UEFI revision
 
-- **Use R448H (the hekate build).** It is attached to the
+- **Use R449H (the hekate build).** It is attached to the
   [Windows-for-Switch-Drivers releases](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)
-  as `bl33-R448H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
+  as `bl33-R449H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
   - R447H: DSDT GPU0 gets the GPU interrupts (stall SPI 157, nonstall SPI 158).
   - R448H: ACPI GTDT Always-on Capability (timers wake the CPU while the screen is off).
-  - The trailing "H" marks a hekate build: the R411 work built with `-D SWITCH_HEKATE=1`. The change log per revision is at the top of `Tools/uefi/package-R448H.sh`.
+  - R449H: with a TV adapter attached the UEFI USB stack is not started, so a restart no longer hangs. USB keyboards and drives do not work in the UEFI screens then.
+  - The trailing "H" marks a hekate build: the R411 work built with `-D SWITCH_HEKATE=1`. The change log per revision is at the top of `Tools/uefi/package-R449H.sh`.
 - The last coreboot build is R411 (`docs/ja/uefi-revisions/`). Only the hekate builds are updated now.
 
 ## Repository layout
@@ -100,7 +101,7 @@ Bring your own Windows image and license. This repository does not contain Windo
 | `Firmware/` | Put the XUSB firmware here (not included; see its README). |
 | `patches/edk2/` | One fix for edk2 `XhciDxe`: allocate non-coherent DMA buffers write-combined. |
 | `patches/coreboot/` | Build fixes for [imbushuo/Coreboot](https://github.com/imbushuo/Coreboot) with current toolchains (coreboot chain). |
-| `Tools/uefi/package-R*.sh` | The scripts the tested images were built with (paths are those of the original setup). Current: `package-R448H.sh`. |
+| `Tools/uefi/package-R*.sh` | The scripts the tested images were built with (paths are those of the original setup). Current: `package-R449H.sh`. |
 | `Tools/Bl33/`, `Tools/make-bl33.py` | The small entry stub put in front of the UEFI FD for hekate, and the script that builds `bl33.bin`. |
 | `Tools/rcm-mac/` | Sending the payload from macOS with shofel2 (coreboot chain). |
 | `windows/` | Setup helpers: the login fix and the driver inventory script. The drivers themselves are in [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers). |
@@ -111,7 +112,7 @@ Bring your own Windows image and license. This repository does not contain Windo
 1. Check out edk2 `edk2-stable202102`. Apply `patches/edk2/*.patch` (`patch -p1`).
 2. Put this repository at `edk2/NintendoSwitchPkg`.
 3. Build `NintendoSwitchPkg/NintendoSwitch.dsc` for AARCH64 with GCC5. Add `-D SWITCH_HEKATE=1` for the hekate build.
-4. **For hekate:** build `bl33.bin` with `Tools/make-bl33.py`, which puts the `Tools/Bl33` stub in front of `TEGRA210_EFI.fd`. `Tools/uefi/package-R448H.sh` shows the exact commands.
+4. **For hekate:** build `bl33.bin` with `Tools/make-bl33.py`, which puts the `Tools/Bl33` stub in front of `TEGRA210_EFI.fd`. `Tools/uefi/package-R449H.sh` shows the exact commands.
    - On the SD's ESP, put `switchroot/switchwoa/bl33.bin` and `switchroot/switchwoa/bl31.bin`. `bl31.bin` (ARM Trusted Firmware) is not distributed; bring your own.
    - Add an entry with `l4t=1`, `boot_prefixes=switchroot/switchwoa/` and `id=SWOAHKT` to hekate's `bootloader/hekate_ipl.ini`. SwitchPatcher does this for you.
 5. **For coreboot:** wrap `TEGRA210_EFI.fd` as an ELF payload and add it to a coreboot ROM built from imbushuo/Coreboot (with `patches/coreboot`), as `fallback/payload`.

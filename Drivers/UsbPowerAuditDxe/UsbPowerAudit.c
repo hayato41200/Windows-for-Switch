@@ -2413,6 +2413,7 @@ STATIC BOOLEAN R362ApplyHostPadctl (VOID) {
 }
 
 STATIC VOID R363PrintPower (CONST CHAR16 *Tag);
+STATIC BOOLEAN R449TvPartner (VOID);
 STATIC VOID R366PrintFan (CONST CHAR16 *Tag, UINT32 Seconds);
 STATIC VOID R373PrintTouch (VOID);
 STATIC VOID R386PrintGpioIrq (VOID);
@@ -2653,6 +2654,19 @@ STATIC BOOLEAN R362ProductionAttach (volatile UINT32 *Hcd, UINT32 OpBase,
     // Not fatal for UEFI (polling); report it and continue so the UEFI USB
     // result stays comparable with R359.
     Print (L"R362 WARNING: IPFS/FPCI readback mismatch; Windows interrupts may still fail.\r\n");
+  }
+
+  // R449: with a USB-C -> HDMI adapter attached a restart stopped for good inside
+  // ConnectController (2026-12-19; unplugging did not free it). Windows only needs
+  // the halted, firmware-running XUSB left here, so with a DP Alt Mode partner the
+  // controller is not even registered (BDS would connect it later): no USB keyboard / disk in UEFI with a TV attached.
+  if (R449TvPartner ()) {
+    Print (L"R449 TV adapter attached (DP Alt Mode): UEFI USB stack not started; XUSB left for Windows.\r\n");
+    *ControllerSafeToRestore = FALSE;
+    mR362Attached = TRUE;
+    R389ShowXhciToOs ();
+    mR300Gate = R300_GATE_DONE;
+    return TRUE;
   }
 
   Status = RegisterNonDiscoverableMmioDevice (
@@ -4792,6 +4806,12 @@ STATIC BOOLEAN R363ConfigureSink (VOID) {
   return TRUE;
 }
 
+// R449: TRUE once R424 put the partner into DP Alt Mode (runs before the XUSB attach).
+STATIC UINT16 mR424DpStatus;
+STATIC BOOLEAN R449TvPartner (VOID) {
+  return (mR424DpStatus & (1U << 15)) != 0;   // BM_DP_STATUS_DP_EN
+}
+
 // R424: USB-C DisplayPort Alt Mode, stage 1 (BM92T side only). Runs on the
 // sink path after R363ConfigureSink, i.e. when a power source is attached and
 // the data-role swap made the Switch DFP. It follows the L4T bm92txx state
@@ -4848,7 +4868,7 @@ typedef enum {
 
 STATIC R424_STEP mR424Step = R424_NOT_RUN;
 STATIC BOOLEAN mR424Failed;
-STATIC UINT16 mR424Vid, mR424Pid, mR424DpStatus;
+STATIC UINT16 mR424Vid, mR424Pid;
 STATIC UINT8 mR424IdType;
 STATIC BOOLEAN mR424Hpd;
 STATIC BOOLEAN mR424Generic;

@@ -10,6 +10,8 @@
 #ifdef HOST_PREVIEW
 #include <stdint.h>
 typedef uint8_t   UINT8;
+typedef int16_t   INT16;
+typedef uint16_t  UINT16;
 typedef uint32_t  UINT32;
 typedef int64_t   INTN;
 typedef uint64_t  UINTN;
@@ -29,37 +31,25 @@ typedef struct {
   INTN  X, Y, W, H;
 } SPLASH_RECT;
 
-typedef enum {
-  SplashAreaIcon,
-  SplashAreaName,
-  SplashAreaBar,
-  SplashAreaHint,
-  SplashAreaCount
-} SPLASH_AREA;
-
-// Largest W * H of the areas (checked by the preview program).
-#define SPLASH_MAX_PIXELS  (200 * 240)
-
-// The intro is over after this many ms; icon light sweep and bar go on.
-#define SPLASH_INTRO_MS  1900
-
-extern CONST SPLASH_RECT  gSplashAreas[SplashAreaCount];
-
-// Draw one area into Buf (W * H pixels, 0x00RRGGBB) as it looks TimeMs after
-// the start. BarPos: filled part of the bar, 0..1000.
-VOID
-SplashRender (
-  OUT UINT32       *Buf,
-  IN  SPLASH_AREA  Area,
-  IN  UINT32       TimeMs,
-  IN  UINT32       BarPos
+// Called for every part of the canvas that has changed.
+typedef VOID (*SPLASH_FLUSH) (
+  IN CONST SPLASH_RECT  *Rect
   );
 
-// Does the area change between two frames at TimeMs?
-UINT32
-SplashAreaMoves (
-  IN SPLASH_AREA  Area,
-  IN UINT32       TimeMs
+// Black canvas (SPLASH_W x SPLASH_H pixels, 0x00RRGGBB); the animation starts again.
+VOID
+SplashStart (
+  OUT UINT32  *Canvas
+  );
+
+// Bring the canvas to the picture TimeMs after the start.
+// BarPos: filled part of the bar, 0..1000.
+VOID
+SplashFrame (
+  IN OUT UINT32  *Canvas,
+  IN UINT32      TimeMs,
+  IN UINT32      BarPos,
+  IN SPLASH_FLUSH  Flush
   );
 
 #endif

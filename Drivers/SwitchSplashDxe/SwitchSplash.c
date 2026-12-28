@@ -35,6 +35,8 @@
 #include <Device/T210.h>
 #include <Library/GpioLib.h>
 
+#include <Guid/EventGroup.h>
+
 #include "SplashDraw.h"
 
 #define FRAME_100NS        333333      // 30 frames per second
@@ -68,11 +70,11 @@ STATIC UINT32             mVolDown;
 STATIC CHAR16             *mLog;
 STATIC volatile UINTN     mLogEnd;         // characters ever written
 
-STATIC UINT32             mPixels[SPLASH_MAX_PIXELS];
+STATIC UINT32             *mCanvas;        // landscape picture
 
 // Points that are lit in the finished picture: did someone else draw there?
 STATIC CONST UINT32       mProbes[][2] = {
-  { 640, 230 }, { 595, 260 }, { 685, 290 }, { 640, 190 }, { 640, 340 }
+  { 527, 260 }, { 571, 260 }, { 640, 212 }, { 709, 260 }, { 752, 247 }
 };
 STATIC UINT32             mProbeValue[ARRAY_SIZE (mProbes)];
 
@@ -115,31 +117,31 @@ ReadProbes (
 
 STATIC
 VOID
+Flush (
+  IN CONST SPLASH_RECT  *Rect
+  )
+{
+  CONST UINT32  *From;
+  INTN          X, Y;
+
+  for (Y = Rect->Y; Y < Rect->Y + Rect->H; Y++) {
+    From = &mCanvas[Y * SPLASH_W + Rect->X];
+    for (X = Rect->X; X < Rect->X + Rect->W; X++) {
+      *Pixel (X, Y) = *From++;
+    }
+  }
+}
+
+STATIC
+VOID
 DrawFrame (
   VOID
   )
 {
-  UINT32             Time = MsSince (mStart);
-  UINTN              Area, X, Y;
-  CONST SPLASH_RECT  *Rect;
-  CONST UINT32       *From;
-
   if (mBar < mBarTarget) {
     mBar += (mBarTarget - mBar + 15) / 16;
   }
-  for (Area = 0; Area < SplashAreaCount; Area++) {
-    if (SplashAreaMoves ((SPLASH_AREA)Area, Time) == 0) {
-      continue;
-    }
-    Rect = &gSplashAreas[Area];
-    SplashRender (mPixels, (SPLASH_AREA)Area, Time, mBar);
-    From = mPixels;
-    for (Y = 0; Y < (UINTN)Rect->H; Y++) {
-      for (X = 0; X < (UINTN)Rect->W; X++) {
-        *Pixel (Rect->X + X, Rect->Y + Y) = *From++;
-      }
-    }
-  }
+  SplashFrame (mCanvas, MsSince (mStart), mBar, Flush);
   ReadProbes (mProbeValue);
 }
 
@@ -257,7 +259,9 @@ SplashShow (
   mStart        = GetPerformanceCounter ();
   mLastActivity = mStart;
   mActive       = TRUE;
+  SplashStart (mCanvas);
   BlackScreen ();
+  ReadProbes (mProbeValue);
   gBS->SetTimer (mTimer, TimerPeriodic, FRAME_100NS);
 }
 
@@ -500,9 +504,11 @@ SwitchSplashInitialize (
   if ((mFbW != SPLASH_H) || (mFbH != SPLASH_W)) {
     return EFI_UNSUPPORTED;
   }
-  mLog = AllocateZeroPool (LOG_CHARS * sizeof (CHAR16));
-  if (mLog == NULL) {
-    return EFI_OUT_OF_RESOURCES;
+  mLog    = AllocateZeroPool (LOG_CHARS * sizeof (CHAR16));
+  mCanvas = AllocateZeroPool (SPLASH_W * SPLASH_H * sizeof (UINT32));
+  if ((mLog == NULL) || (mCanvas == NULL)) {
+    Status = EFI_OUT_OF_RESOURCES;
+    goto Fail;
   }
 
   Status = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_NOTIFY, OnTimer, NULL, &mTimer);
@@ -548,6 +554,11 @@ Fail:
   if (ReadyEvent != NULL) {
     gBS->CloseEvent (ReadyEvent);
   }
-  FreePool (mLog);
+  if (mLog != NULL) {
+    FreePool (mLog);
+  }
+  if (mCanvas != NULL) {
+    FreePool (mCanvas);
+  }
   return Status;
 }

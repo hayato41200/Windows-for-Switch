@@ -15,11 +15,15 @@
 
 Windows のドライバー、コントロールセンター（SwitchCenter）、SD を作る道具（SwitchPatcher）は、[Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers) にあります。
 
+**専用サイト: <https://hayato41200.github.io/Windows-for-Switch/ja/>**（導入ガイド、対応機種、困ったとき）
+
 English: [README.md](README.md)
 
 > **注意:** 実験的なものです。検証の足りない電源・クロック・画面の処理を、実機で動かします。eMMC には一切書き込みませんが、自己責任で使ってください。CPU のプロファイルを標準より上げると VDD_CPU の電圧も上がるので、これも自己責任でお願いします。
 
 ## 使い始めるには
+
+手順は[導入ガイド](https://hayato41200.github.io/Windows-for-Switch/ja/install)に順番に書いています。
 
 いちばん簡単なのは、[Windows-for-Switch-Drivers のリリース](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)にある **SwitchPatcher**（PC 用）を使う方法です。SD に次のものをまとめて入れられます。
 
@@ -45,6 +49,8 @@ English: [README.md](README.md)
 | 画面の明るさ。Windows が画面を消すとバックライトも消える | UEFI R376（PWM0、R389 で PWM のクロックの選び方も直した）+ `switchfan.sys` + コントロールセンター |
 | 内蔵の画面（WDDM の表示ドライバー、回転） | UEFI R408（DSDT の DISP）+ `switchdisplay.sys` |
 | GPU で画面を描く（実験的、初期状態はオフ） | UEFI R447H 以降（DSDT の GPU0 と割り込み）+ `switchgpu.sys` + `switchdisplay.sys`。GPU のファームウェア（linux-firmware の `nvidia/gm20b`）は各自で用意する。コントロールセンターの「画面」でオンにする。GPU を 10 秒使わないと電源を切る |
+| GPU モード: デスクトップ全体と ARM64 の Vulkan のアプリを GPU で描く（実験的、初期状態はオフ） | `switchdisplay.sys` 1.13.43 以降 + `switchgpu.sys` 0.23.13 以降（DXVK と Mesa の NVK は画面のドライバーに入っている） |
+| Joy-Con: レールでもワイヤレスでも、左右で 1 つの XInput コントローラーになる。振動あり | `switchjoy.sys` 0.6.0 以降 + コントロールセンター 0.19.0 以降。左のワイヤレスはまだ試していない |
 | 音量ボタン | DSDT の `ACPI0011` + GPIO ドライバー + Windows 標準の `hidinterrupt`。R389 から debounce 20 ms で、1回押すと1段だけ変わる |
 | 電源ボタン（画面オフ、ロック） | `switchpwrbtn.sys`（MAX77620 の EN0） |
 | バッテリー残量、AC、充電中の表示 | `switchbattery.sys`（MAX17050 + BQ24193） |
@@ -61,11 +67,11 @@ English: [README.md](README.md)
 
 **まだできないこと:**
 - スリープの続き。今は、画面を消すと CPU のクロックを下げるところまで。CPU を深く休ませること（`_LPI`）と、本当のスタンバイ（モダンスタンバイ）はまだ。「休止状態」を選ぶと、休止ファイルを書いたあと起動し直して復帰する（電源は切れたままにならない）。
-- アプリの描画（Direct3D など）を GPU で行うこと。開発中の版では Vulkan（Mesa の NVK）で描画できたが、まだリリースには入っていない。
+- 多くの Direct3D のアプリを GPU で描くこと。GPU モードで GPU を使うのはデスクトップと ARM64 の Vulkan のアプリで、ほかの Direct3D のアプリは CPU で描く。
 - テレビ出力で足りないところ:
   - Nintendo 純正のドックでの確認（市販のハブとアダプターで確認した）。
   - 1920x1080 より大きい解像度（今のリンク、2 レーン・2.7 Gbps では 4K は送れない）。
-- Joy-Con のレール
+- Joy-Con のジャイロ
 - 音声で足りないところ:
   - スピーカーとヘッドホンは、Windows では1つの出力（「スピーカー」）で、音量も共通。ヘッドホンを差す前に音量を下げておく。
   - コーデックの音量は固定（スピーカー -18 dB、ヘッドホン -24 dB）。
@@ -100,6 +106,7 @@ Windows のイメージとライセンスは、各自で用意してください
 | `Tools/Bl33/` | hekate から起動するときに、UEFI の FD の前に付ける小さな入口。 |
 | `Tools/rcm-mac/` | macOS から shofel2 でペイロードを送る手順（coreboot から起動するとき）。 |
 | `windows/` | Windows を用意するときの道具（ログインの修正、ドライバーの棚卸し）。ドライバー本体は [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers) にある。 |
+| `website/` | [専用サイト](https://hayato41200.github.io/Windows-for-Switch/ja/)のソース（VitePress）。 |
 | `docs/` | DP Alt Mode などの計画と記録。`docs/ja/uefi-revisions/` は、UEFI の試験イメージごとの説明と、実機での結果。 |
 
 ## UEFI のビルド

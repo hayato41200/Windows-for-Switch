@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
 
-interface Card { icon: 'install' | 'console' | 'check' | 'help'; title: string; details: string; link: string }
+interface Card { icon: 'install' | 'console' | 'check' | 'help' | 'chip'; title: string; details: string; link: string }
 defineProps<{
   badge: string; badgeLink: string
   title: string; lead: string
@@ -16,7 +16,8 @@ const icons = {
   install: 'M12 4v11m0 0 4-4m-4 4-4-4M5 20h14',
   console: 'M8 6h8v12H8zM8 6H6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2M16 6h2a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2',
   check: 'M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2',
-  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.8v.2'
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.8v.2',
+  chip: 'M7 7h10v10H7zM10 10h4v4h-4zM9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3'
 }
 </script>
 
@@ -63,6 +64,8 @@ h1 { margin: 20px 0 16px; font-size: 46px; line-height: 1.2; font-weight: 700; l
 h2 { margin-bottom: 20px; font-size: 24px; font-weight: 700; }
 .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 .card { padding: 22px 24px; border: 1px solid var(--vp-c-divider); border-radius: 22px; transition: border-color .2s; }
+/* An odd last card fills its row. */
+.card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .card:hover { border-color: var(--vp-c-brand-1); }
 .card h3 { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; }
 .card svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -55,3 +55,5 @@
 | **UEFI**（`bl33.bin`） | hekate から起動し、本体を準備して Windows を起動する。[ソース](https://github.com/hayato41200/Windows-for-Switch) |
 | **ドライバーと SwitchCenter** | Windows で本体の機能を使えるようにする。SwitchCenter は設定と更新のアプリ。[ソース](https://github.com/hayato41200/Windows-for-Switch-Drivers) |
 | **SwitchPatcher** | PC で使う道具。必要なものを SD にまとめて入れる。[ダウンロード](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases/latest) |
+
+くわしくは、[起動の流れ](./internals/boot.md)、[ドライバーの仕組み](./internals/drivers.md)、[GPU で画面が出るまで](./internals/gpu.md)へ。

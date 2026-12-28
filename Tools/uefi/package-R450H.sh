@@ -65,6 +65,7 @@
 # stopped inside ConnectController. Build from the tvusb worktree.
 # R450: start screen: an animated logo (Drivers/SwitchSplashDxe) instead of the text log; the
 # log is kept and shown with VOL-, on a hang or when the start fails. Build from the boot-logo worktree.
+# Also a BGRT with the panel's orientation: the Windows boot logo in landscape.
 set -euo pipefail
 
 ROOT=/mnt/d/Codex/SwitchWOA-Bootstrap
@@ -81,6 +82,7 @@ declare -A SWAP=(
   [Include/FwReleaseInfo.h]="$OUT/FwReleaseInfo.h"
   [Drivers/SmBiosTableDxe/SmBiosTableDxe.c]="$REPO/Drivers/SmBiosTableDxe/SmBiosTableDxe.c"
   [AcpiTables/Dsdt/Dsdt.asl]="$REPO/AcpiTables/Dsdt/Dsdt.asl"
+  [AcpiTables/AcpiTables.inf]="$REPO/AcpiTables/AcpiTables.inf"
   [AcpiTables/Gtdt.aslc]="$REPO/AcpiTables/Gtdt.aslc"
   [NintendoSwitch.dsc]="$REPO/NintendoSwitch.dsc"
   [NintendoSwitch.fdf]="$REPO/NintendoSwitch.fdf"
@@ -101,7 +103,7 @@ XHCI_SRC=("$R411/Xhci-R411.c" "$R411/XhciSched-R411.c" "$R411/UsbHcMem-R411.c")
 XHCI_DST=("$WORK/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c" "$WORK/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c" "$WORK/MdeModulePkg/Bus/Pci/XhciDxe/UsbHcMem.c")
 FWDIR="$PKG/Firmware"
 NEWDIRS=(Drivers/SwitchTouchDxe Drivers/SwitchSplashDxe Application/SwitchMenuApp)
-NEWFILES=(Include/Protocol/SwitchSplash.h)
+NEWFILES=(Include/Protocol/SwitchSplash.h AcpiTables/Bgrt.aslc)
 
 test ! -e "$OUT"
 test ! -e "$FWDIR"

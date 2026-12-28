@@ -22,6 +22,7 @@
   VERSION_STRING                 = 1.0
 
 [Sources]
+  Bgrt.aslc
   Dbg2.aslc
   Facs.aslc
   Fadt.aslc

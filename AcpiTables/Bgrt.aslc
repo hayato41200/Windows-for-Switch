@@ -1,0 +1,40 @@
+/** @file
+ *  Boot Graphics Resource Table (BGRT): only the orientation of the panel.
+ *
+ *  The framebuffer is 720 x 1280 (portrait), the Switch is held in landscape.
+ *  The Windows boot library turns its logo, spinner and text by the
+ *  orientation offset in Status. There is no image (address 0), so Windows
+ *  keeps its own logo. BootGraphicsResourceTableDxe installs a table of its own
+ *  only when a boot logo is registered, which this firmware does not do.
+ *
+ *  SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+
+#include <Base.h>
+#include <Library/AcpiLib.h>
+#include <IndustryStandard/Acpi.h>
+
+#include "Platform.h"
+
+// Status bits 2:1, orientation offset: 0 = 0, 1 = 90, 2 = 180, 3 = 270 degrees.
+// 90 is the direction of SwitchSplashDxe and SwitchMenuApp (rotation 0):
+// landscape (x, y) -> framebuffer (y, 1279 - x).
+#define BGRT_ORIENTATION_90  (1 << 1)
+
+EFI_ACPI_5_0_BOOT_GRAPHICS_RESOURCE_TABLE Bgrt = {
+    ARM_ACPI_HEADER(EFI_ACPI_5_0_BOOT_GRAPHICS_RESOURCE_TABLE_SIGNATURE,
+                    EFI_ACPI_5_0_BOOT_GRAPHICS_RESOURCE_TABLE,
+                    EFI_ACPI_5_0_BOOT_GRAPHICS_RESOURCE_TABLE_REVISION),
+    EFI_ACPI_5_0_BGRT_VERSION,                                    // UINT16  Version
+    EFI_ACPI_5_0_BGRT_STATUS_NOT_DISPLAYED | BGRT_ORIENTATION_90, // UINT8   Status
+    EFI_ACPI_5_0_BGRT_IMAGE_TYPE_BMP,                             // UINT8   ImageType
+    0,                                                            // UINT64  ImageAddress
+    0,                                                            // UINT32  ImageOffsetX
+    0,                                                            // UINT32  ImageOffsetY
+};
+
+//
+// Reference the table being generated to prevent the optimizer from removing
+// the data structure from the executable
+//
+VOID *CONST ReferenceAcpiTable = &Bgrt;

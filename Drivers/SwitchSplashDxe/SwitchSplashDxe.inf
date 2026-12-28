@@ -1,0 +1,53 @@
+# SwitchSplashDxe.inf: animated logo at boot instead of the text log; the log is kept
+# and shown with VOL-, when nothing goes on any more, or when the start fails.
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SwitchSplashDxe
+  FILE_GUID                      = 2f8b1c6d-7e43-4a95-8c0f-d1935a6eb274
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SwitchSplashInitialize
+
+[Sources.common]
+  SwitchSplash.c
+  SplashDraw.c
+  SplashDraw.h
+  SplashAssets.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  ArmPkg/ArmPkg.dec
+  ShellPkg/ShellPkg.dec
+  NintendoSwitchPkg/NintendoSwitch.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  GpioLib
+  MemoryAllocationLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Guids]
+  gEfiEventReadyToBootGuid
+  gUefiShellFileGuid
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiSimpleTextOutProtocolGuid
+  gSwitchSplashProtocolGuid
+
+[FixedPcd]
+  gNintendoSwitchPkgTokenSpaceGuid.PcdMipiFrameBufferAddress
+
+[Depex]
+  gEfiGraphicsOutputProtocolGuid AND gEfiSimpleTextOutProtocolGuid

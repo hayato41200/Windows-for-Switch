@@ -31,6 +31,7 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
+#include <Protocol/SwitchSplash.h>
 #include <Guid/EventGroup.h>
 #include <Guid/TtyTerm.h>
 
@@ -489,6 +490,23 @@ PlatformRegisterOptionsAndKeys (
 
 
 //
+// The start screen (Drivers/SwitchSplashDxe), or NULL.
+//
+STATIC
+SWITCH_SPLASH_PROTOCOL *
+GetSplash (
+  VOID
+  )
+{
+  SWITCH_SPLASH_PROTOCOL  *Splash;
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
+    return NULL;
+  }
+  return Splash;
+}
+
+//
 // BDS Platform Functions
 //
 /**
@@ -677,8 +695,14 @@ PlatformBootManagerWaitCallback (
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL_UNION White;
   UINT16                              Timeout;
   EFI_STATUS                          Status;
+  SWITCH_SPLASH_PROTOCOL              *Splash;
 
   Timeout = PcdGet16 (PcdPlatformBootTimeOut);
+
+  Splash = GetSplash ();
+  if (Splash != NULL) {
+    Splash->SetProgress ((UINTN)(Timeout - TimeoutRemain) * 100 / Timeout);
+  }
 
   Black.Raw = 0x00000000;
   White.Raw = 0x00FFFFFF;
@@ -706,6 +730,17 @@ VOID EFIAPI PlatformBootManagerUnableToBoot(VOID)
 {
   EFI_STATUS                   Status;
   EFI_BOOT_MANAGER_LOAD_OPTION BootManagerMenu;
+  SWITCH_SPLASH_PROTOCOL       *Splash;
+
+  //
+  // Nothing could be started: the end of the log shows why. The menu comes up
+  // after 10 s.
+  //
+  Splash = GetSplash ();
+  if ((Splash != NULL) && Splash->Release (TRUE)) {
+    Print (L"\r\nNothing could be started. The menu opens in 10 seconds.\r\n");
+    gBS->Stall (10 * 1000 * 1000);
+  }
 
   //
   // BootManagerMenu doesn't contain the correct information when return status

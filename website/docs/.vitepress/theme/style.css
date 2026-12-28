@@ -17,3 +17,4 @@
   --vp-font-family-base: 'Inter', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic Medium', 'Yu Gothic', Meiryo, sans-serif;
   font-family: var(--vp-font-family-base);
 }
+.vp-doc img { border: 1px solid var(--vp-c-divider); border-radius: 8px; }

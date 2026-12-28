@@ -35,18 +35,51 @@ Put these files in one folder and choose it in SwitchPatcher.
 2. Put the microSD card in the PC.
 3. Run `SwitchPatcher.exe` and allow it to run as administrator.
 
-<!-- Photo: the "Before you start" page of SwitchPatcher -->
-
 ## 3. Make the SD card
 
-Go through the pages in order.
+Go through the pages in order. The numbers in the pictures match the steps below them.
 
-1. **Before you start:** read the notes and agree.
-2. **SD card:** choose the card for the Switch. Check its size to be sure it is not another drive.
-3. **What to do:** the first time, choose "Install Windows on a new SD", then the Windows image and edition.
-4. **What to add:** leave the drivers, test signing and the control center on. Press "Take from the install files" and choose `switchroot\install\l4t.00` in the unpacked Switchroot files. The files that follow it, such as `l4t.01`, must all be in the same place.
-5. **hekate:** turn on "Boot from hekate" and choose your `bl31.bin`. Leave `bl33.bin` empty to use the one from the release. For a new SD, also turn on "Also add or update hekate".
-6. **Check and start:** read the summary and start. You type the card's size to confirm.
+### Before you start
+
+Read the notes, agree and press "Next".
+
+### SD card
+
+![The "SD card" page of SwitchPatcher](/images/install/sd-card-en.png)
+
+1. Choose the card for the Switch. **Check its size to be sure it is not another drive.**
+2. Press "Next".
+
+With a new card you may see "This SD is not GPT" and "This SD has no EFI system partition", as in the picture. That is fine if you choose "Install Windows on a new SD" on the next page.
+
+### What to do
+
+![The "What to do" page of SwitchPatcher](/images/install/what-to-do-en.png)
+
+1. The first time, choose "Install Windows on a new SD".
+2. Press "Browse..." and choose your Windows 11 Arm64 image.
+3. Choose the edition you want.
+
+### What to add
+
+![The "What to add" page of SwitchPatcher](/images/install/what-to-add-en.png)
+
+1. Leave all three on.
+2. Press "Take from the install files..." and choose `switchroot\install\l4t.00` in the unpacked Switchroot files. The files that follow it, such as `l4t.01`, must all be in the same place.
+
+If you can't see the button, scroll down.
+
+### hekate
+
+![The "hekate" page of SwitchPatcher](/images/install/hekate-en.png)
+
+1. Turn on "Boot from hekate".
+2. For a new SD, also turn on "Also add or update hekate".
+3. Press "bl31..." and choose your `bl31.bin`. Leave `bl33.bin` empty to use the one from the release.
+
+### Check and start
+
+Read the summary and press "Start". You type the card's size to confirm.
 
 When it is done, eject the card with "Safely Remove Hardware".
 
@@ -56,8 +89,6 @@ On the "What to do" page, choose one of these:
 - **Patch the Windows on the SD:** keeps Windows and your data, and adds the drivers and the rest.
 - **Install a Windows image:** erases only the Windows partition and installs again.
 :::
-
-<!-- Photo: the "What to add" and hekate pages -->
 
 ## 4. Start it on the Switch
 

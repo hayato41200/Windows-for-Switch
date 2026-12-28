@@ -42,6 +42,7 @@
 #define FRAME_100NS        333333      // 30 frames per second
 #define LOG_CHARS          0x10000     // power of 2
 #define VOL_DOWN_FRAMES    5           // about 170 ms
+#define VOL_UP_FRAMES      2
 #define QUIET_LIMIT_MS     45000       // no text and no progress: show the log
 #define LOADER_LIMIT_MS    60000       // the same once a boot option runs
 
@@ -65,7 +66,8 @@ STATIC BOOLEAN            mKeepLog;        // the log was asked for: no logo aga
 STATIC UINT64             mStart;          // counter at the first frame
 STATIC volatile UINT64    mLastActivity;
 STATIC UINT32             mBarTarget, mBar;   // 0..1000
-STATIC UINT32             mVolDown;
+STATIC UINT32             mVolDown, mVolUp;
+STATIC volatile BOOLEAN   mMenu;           // VOL+ was pressed
 
 STATIC CHAR16             *mLog;
 STATIC volatile UINTN     mLogEnd;         // characters ever written
@@ -255,6 +257,8 @@ SplashShow (
   mBar          = 0;
   mBarTarget    = 0;
   mVolDown      = 0;
+  mVolUp        = 0;
+  mMenu         = FALSE;
   mBooting      = FALSE;
   mStart        = GetPerformanceCounter ();
   mLastActivity = mStart;
@@ -276,7 +280,22 @@ SplashSetProgress (
   mLastActivity = GetPerformanceCounter ();
 }
 
-STATIC SWITCH_SPLASH_PROTOCOL  mSplash = { SplashShow, SplashRelease, SplashSetProgress };
+STATIC
+BOOLEAN
+EFIAPI
+SplashMenuRequested (
+  VOID
+  )
+{
+  BOOLEAN  Asked = mMenu;
+
+  mMenu = FALSE;
+  return Asked;
+}
+
+STATIC SWITCH_SPLASH_PROTOCOL  mSplash = {
+  SplashShow, SplashRelease, SplashSetProgress, SplashMenuRequested
+};
 
 // ---------------------------------------------------------------- hooks
 
@@ -396,6 +415,10 @@ OnTimer (
     }
   }
 
+  mVolUp = (gpio_read (GPIO_BY_NAME (BUTTON_VOL_UP)) == 0) ? mVolUp + 1 : 0;
+  if (!mBooting && (mVolUp >= VOL_UP_FRAMES)) {
+    mMenu = TRUE;
+  }
   mVolDown = (gpio_read (GPIO_BY_NAME (BUTTON_VOL_DOWN)) == 0) ? mVolDown + 1 : 0;
   if ((mVolDown >= VOL_DOWN_FRAMES) ||
       (MsSince (mLastActivity) > (mBooting ? LOADER_LIMIT_MS : QUIET_LIMIT_MS))) {

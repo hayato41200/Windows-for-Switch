@@ -85,4 +85,5 @@
   gEfiPciRootBridgeIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
   gEsrtManagementProtocolGuid
+  gSwitchBringUpProtocolGuid
   gSwitchSplashProtocolGuid

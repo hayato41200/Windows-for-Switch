@@ -19,7 +19,8 @@ sidebar: false
     { icon: 'install', title: 'Installation', details: 'What you need, making the SD card, the first start', link: '/install' },
     { icon: 'console', title: 'Compatibility', details: 'Which Switch models and Windows versions work', link: '/compatibility' },
     { icon: 'check', title: 'What works', details: 'Joy-Con, Wi-Fi, TV output, GPU, and what is still missing', link: '/features' },
-    { icon: 'help', title: 'Help', details: 'Troubleshooting, FAQ, reporting a problem', link: '/faq' }
+    { icon: 'help', title: 'Help', details: 'Troubleshooting, FAQ, reporting a problem', link: '/faq' },
+    { icon: 'chip', title: 'How it works', details: 'From power-on to Windows, the drivers, and drawing on the GPU', link: '/internals/boot' }
   ]"
   note="An experimental, unofficial personal project. Use it at your own risk. Not affiliated with Nintendo, Microsoft or NVIDIA. Windows and firmware are not included."
 />

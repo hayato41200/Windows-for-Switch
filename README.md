@@ -18,6 +18,8 @@ EDK2 platform package, whose history is kept here). It adds:
 The Windows drivers, the control center (SwitchCenter) and the SD tool (SwitchPatcher)
 are in [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers).
 
+**Project site: <https://hayato41200.github.io/Windows-for-Switch/>** (installation guide, compatibility, troubleshooting)
+
 日本語版: [README-ja.md](README-ja.md)
 
 > **Warning:** Experimental. It runs untested power, clock and display code on real
@@ -25,6 +27,8 @@ are in [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-S
 > profiles above the default raise VDD_CPU, so use them at your own risk too.
 
 ## Getting started
+
+The [installation guide](https://hayato41200.github.io/Windows-for-Switch/install) goes through it step by step.
 
 The easiest way is **SwitchPatcher** (for the PC) from the
 [Windows-for-Switch-Drivers releases](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases).
@@ -53,6 +57,8 @@ the UEFI over the air.
 | Backlight brightness; off when Windows turns the display off | UEFI R376 (PWM0) + `switchfan.sys` + control center |
 | Built-in display (WDDM display driver, rotation) | UEFI R408 (DSDT DISP) + `switchdisplay.sys` |
 | GPU drawing of the screen (experimental, off by default) | UEFI R447H or later (DSDT GPU0 and its interrupts) + `switchgpu.sys` + `switchdisplay.sys`. Bring your own GPU firmware (linux-firmware `nvidia/gm20b`). Turned on under Display in the control center. The GPU powers off after 10 s idle |
+| GPU mode: the whole desktop and Arm64 Vulkan programs drawn on the GPU (experimental, off by default) | `switchdisplay.sys` 1.13.43 or later + `switchgpu.sys` 0.23.13 or later (DXVK and Mesa NVK are in the display driver package) |
+| Joy-Con: on the rails or wireless, as one XInput controller with vibration | `switchjoy.sys` 0.6.0 or later + control center 0.19.0 or later. The left one has not been tested wirelessly yet |
 | Volume buttons | DSDT `ACPI0011` + GPIO driver + inbox `hidinterrupt`; 20 ms debounce since R389 |
 | Power button (display off / lock) | `switchpwrbtn.sys` (MAX77620 EN0) |
 | Battery level, AC, charging | `switchbattery.sys` (MAX17050 + BQ24193) |
@@ -69,9 +75,9 @@ the UEFI over the air.
 
 Not done yet:
 - The rest of sleep. Today the CPU clock drops while the screen is off; deeper CPU idle (`_LPI`) and real standby (modern standby) are not done. Hibernate writes the hibernation file, then restarts and resumes instead of staying off.
-- App drawing (Direct3D and so on) on the GPU. A development build draws with Vulkan (Mesa NVK), but it is not in a release yet.
+- Drawing most Direct3D programs on the GPU. GPU mode covers the desktop and Arm64 Vulkan programs; other Direct3D programs are still drawn on the CPU.
 - TV output: a check with the official Nintendo dock (tested with third-party hubs and adapters); modes above 1920x1080 (the current link, two lanes at 2.7 Gbps, cannot carry 4K).
-- Joy-Con rail.
+- Joy-Con gyro.
 - Audio limits: the speakers and the headphones are one Windows output ("Speakers") and share one volume, so turn the volume down before plugging headphones in; the codec level is fixed (speakers -18 dB, headphones -24 dB); no microphone.
 
 ## Tested OS
@@ -105,6 +111,7 @@ Bring your own Windows image and license. This repository does not contain Windo
 | `Tools/Bl33/`, `Tools/make-bl33.py` | The small entry stub put in front of the UEFI FD for hekate, and the script that builds `bl33.bin`. |
 | `Tools/rcm-mac/` | Sending the payload from macOS with shofel2 (coreboot chain). |
 | `windows/` | Setup helpers: the login fix and the driver inventory script. The drivers themselves are in [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers). |
+| `website/` | Source of the [project site](https://hayato41200.github.io/Windows-for-Switch/) (VitePress). |
 | `docs/` | Plans and notes such as DP Alt Mode. `docs/ja/uefi-revisions/` has per-revision notes and hardware results for the UEFI test images (Japanese). |
 
 ## Building the UEFI

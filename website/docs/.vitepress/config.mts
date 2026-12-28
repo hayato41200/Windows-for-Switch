@@ -19,6 +19,7 @@ export default defineConfig({
           { text: 'Compatibility', link: '/compatibility' },
           { text: 'Features', link: '/features' },
           { text: 'Help', link: '/faq' },
+          { text: 'How it works', link: '/internals/boot' },
           { text: 'Download', link: `${drivers}/releases/latest` }
         ],
         sidebar: [
@@ -27,7 +28,12 @@ export default defineConfig({
             { text: 'Installation', link: '/install' },
             { text: 'What works', link: '/features' }
           ] },
-          { text: 'Help', items: [{ text: 'Troubleshooting and FAQ', link: '/faq' }] }
+          { text: 'Help', items: [{ text: 'Troubleshooting and FAQ', link: '/faq' }] },
+          { text: 'How it works', items: [
+            { text: 'From power-on to Windows', link: '/internals/boot' },
+            { text: 'Drivers', link: '/internals/drivers' },
+            { text: 'Drawing on the GPU', link: '/internals/gpu' }
+          ] }
         ]
       }
     },
@@ -41,6 +47,7 @@ export default defineConfig({
           { text: '対応機種', link: '/ja/compatibility' },
           { text: 'できること', link: '/ja/features' },
           { text: '困ったとき', link: '/ja/faq' },
+          { text: '仕組み', link: '/ja/internals/boot' },
           { text: 'ダウンロード', link: `${drivers}/releases/latest` }
         ],
         sidebar: [
@@ -49,7 +56,12 @@ export default defineConfig({
             { text: '導入ガイド', link: '/ja/install' },
             { text: 'できること', link: '/ja/features' }
           ] },
-          { text: 'ヘルプ', items: [{ text: '困ったとき・よくある質問', link: '/ja/faq' }] }
+          { text: 'ヘルプ', items: [{ text: '困ったとき・よくある質問', link: '/ja/faq' }] },
+          { text: '内部の仕組み', items: [
+            { text: '起動の流れ', link: '/ja/internals/boot' },
+            { text: 'ドライバーの仕組み', link: '/ja/internals/drivers' },
+            { text: 'GPU で画面が出るまで', link: '/ja/internals/gpu' }
+          ] }
         ],
         outline: { label: 'このページの内容' },
         docFooter: { prev: '前へ', next: '次へ' },

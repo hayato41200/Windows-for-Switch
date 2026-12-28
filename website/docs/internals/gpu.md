@@ -1,0 +1,68 @@
+# Drawing on the GPU
+
+The Switch has an NVIDIA **GM20B** GPU. It is from the Maxwell generation, like the GeForce GTX 900 series for PCs, but there is no Windows Arm64 driver for it.
+
+This page is about **GPU mode**, which is experimental and off by default.
+
+## Without it, the CPU draws
+
+With GPU mode off, the CPU draws everything. Windows includes a way to do this when there is no GPU (WARP), so programs still work. They are just slow.
+
+`switchdisplay` then sends the finished picture to the screen. If you turn on only "Draw the screen with the GPU", the GPU helps with that copy.
+
+## The path in GPU mode
+
+In GPU mode, the desktop reaches the screen in this order:
+
+| Step | What runs | What it does |
+|---|---|---|
+| 1 | Windows (DWM) | Combines the windows into one desktop, using Direct3D 11 |
+| 2 | `swrumd.dll` | Takes the Direct3D commands from Windows and passes them to DXVK |
+| 3 | DXVK | Turns Direct3D into Vulkan |
+| 4 | NVK (Mesa) | Turns Vulkan into commands the GM20B understands |
+| 5 | `switchgpu.sys` | Manages the GPU's power, memory and command queues, and hands it the work |
+| 6 | GM20B | Draws |
+| 7 | `switchdisplay.sys` | Puts the finished picture in screen memory and switches to it |
+
+[DXVK](https://github.com/doitsujin/dxvk) and [NVK](https://docs.mesa3d.org/drivers/nvk.html) are open-source projects also used for games on Linux. They do the largest part of the work: turning drawing commands into something the GPU can run.
+
+This project adds the pieces around them: `swrumd.dll` connects them to Windows, `switchgpu.sys` runs the GPU, and `switchdisplay.sys` shows the result. NVK also has changes to make it work on Windows with `switchgpu`.
+
+Vulkan programs skip steps 1 to 3 and start at NVK.
+
+## Waking the GPU
+
+Before the GPU accepts any commands, `switchgpu` has to:
+
+1. Turn on the GPU's power and clocks.
+2. Load firmware into the small processors inside the GPU, in order. The GPU checks signatures, so NVIDIA's own files are needed, unchanged.
+3. Create the GPU's initial state once and save it.
+4. Set up the channels that commands are sent through.
+
+The first thing it ever drew this way was a 64×64 square in a single color.
+
+When nothing uses the GPU, the driver turns its power off.
+
+## When something goes wrong
+
+GPU mode is experimental, so there are ways back:
+
+- **The GPU stops responding:** the driver notices within a few seconds and restarts the GPU
+- **Windows can't start in GPU mode:** a start only counts as successful after 90 seconds. If Windows stops before that, the next start goes back to the usual drawing
+
+## What uses the GPU today
+
+| What is drawn | Drawn by |
+|---|---|
+| Desktop and Explorer | GPU |
+| Arm64 Vulkan programs | GPU |
+| Other Direct3D programs and games | CPU |
+
+`swrumd.dll` turns other Direct3D programs away on purpose, so that programs we have not checked yet don't end up with broken graphics. The CPU draws them instead. Letting more of them in is the next goal.
+
+## Source code
+
+- [switchgpu](https://github.com/hayato41200/Windows-for-Switch-Drivers/tree/main/drivers/SwitchGpu): the GPU driver
+- [switchdisplay](https://github.com/hayato41200/Windows-for-Switch-Drivers/tree/main/drivers/SwitchDisplay): the display driver
+- [swrumd](https://github.com/hayato41200/Windows-for-Switch-Drivers/tree/main/drivers/SwitchRender/umd): the Direct3D side
+- [mesa](https://github.com/hayato41200/Windows-for-Switch-Drivers/tree/main/mesa): changes to NVK and how to build it

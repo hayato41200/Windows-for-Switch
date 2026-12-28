@@ -55,3 +55,5 @@ Work on these has not started, and some may turn out not to be possible.
 | **UEFI** (`bl33.bin`) | Starts from hekate, prepares the console and boots Windows. [Source](https://github.com/hayato41200/Windows-for-Switch) |
 | **Drivers and SwitchCenter** | Make the hardware work in Windows. SwitchCenter is the app for settings and updates. [Source](https://github.com/hayato41200/Windows-for-Switch-Drivers) |
 | **SwitchPatcher** | A PC tool that puts everything on the SD card. [Download](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases/latest) |
+
+For more, see [From power-on to Windows](./internals/boot.md), [Drivers](./internals/drivers.md) and [Drawing on the GPU](./internals/gpu.md).

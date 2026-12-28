@@ -44,3 +44,4 @@
   gEfiGraphicsOutputProtocolGuid
   gEfiAbsolutePointerProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gSwitchSplashProtocolGuid

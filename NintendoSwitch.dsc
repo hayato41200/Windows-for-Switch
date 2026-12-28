@@ -389,6 +389,7 @@
 
   # Display
   NintendoSwitchPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+  NintendoSwitchPkg/Drivers/SwitchSplashDxe/SwitchSplashDxe.inf
 
   # SMBIOS
   NintendoSwitchPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf

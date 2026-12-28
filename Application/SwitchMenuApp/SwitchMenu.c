@@ -40,6 +40,7 @@
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/AbsolutePointer.h>
 #include <Protocol/SimpleFileSystem.h>
+#include <Protocol/SwitchSplash.h>
 #include <Guid/FileInfo.h>
 
 #include "Draw.h"
@@ -239,6 +240,7 @@ BootWindows (
 {
   EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
   UINTN                         Count, Index, Pick;
+  SWITCH_SPLASH_PROTOCOL        *Splash;
 
   Options = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
   Pick    = Count;
@@ -265,7 +267,16 @@ BootWindows (
     return;
   }
   ClearForText ();
+  // The logo again while the loader works; it goes away on its own under Windows.
+  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
+    Splash = NULL;
+  } else {
+    Splash->Show ();
+  }
   EfiBootManagerBoot (&Options[Pick]);
+  if (Splash != NULL) {
+    Splash->Release (FALSE);
+  }
   SetStatus (COLOR_WARN, L"%s: %r", Options[Pick].Description != NULL ? Options[Pick].Description : L"Boot",
              Options[Pick].Status);
   EfiBootManagerFreeLoadOptions (Options, Count);

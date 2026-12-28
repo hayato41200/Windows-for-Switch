@@ -85,6 +85,7 @@ READ_LOCK_STATUS   = TRUE
 
   # Display
   INF NintendoSwitchPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+  INF NintendoSwitchPkg/Drivers/SwitchSplashDxe/SwitchSplashDxe.inf
 
   # Serial
   INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf

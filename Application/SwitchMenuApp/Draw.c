@@ -618,7 +618,7 @@ EasyMode (
 
   Text (&mFontHead, 768, 110, C_HEAD, L"Battery");
   Text (&mFontBig, 768, 142, C_TEXT, mView->Battery);
-  Text (&mFontBody, 768, 194, C_GOOD, mView->Charge);
+  Text (&mFontBody, 768, 194, ((mView->Charge[0] == L'C') || (mView->Charge[0] == L'F')) ? C_GOOD : C_SOFT, mView->Charge);
   Text (&mFontBody, 768, 225, C_TEXT, mView->Voltage);
 
   Text (&mFontHead, 22, 296, C_HEAD, L"Storage");

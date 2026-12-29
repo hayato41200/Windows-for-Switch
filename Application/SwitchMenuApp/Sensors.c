@@ -236,7 +236,7 @@ SensorsRead (
   IN OUT MENU_VIEW  *View
   )
 {
-  STATIC CONST CHAR16  *Vbus[4] = { L"Not connected", L"USB host", L"Charger", L"USB device" };
+  STATIC CONST CHAR16  *Vbus[4] = { L"None", L"USB host", L"Charger", L"USB device" };
   UINT32               V, Rpm;
   INT32                Ma;
   UINTN                K;

@@ -56,9 +56,22 @@ GPU mode is experimental, so there are ways back:
 |---|---|
 | Desktop and Explorer | GPU |
 | Arm64 Vulkan programs | GPU |
-| Other Direct3D programs and games | CPU |
+| Direct3D 11 programs and games (Arm64, x64, 32-bit) | GPU |
+| Steam's own windows, browsers such as Edge | CPU |
+| Direct3D 9 and 12, OpenGL | Not supported on the GPU |
 
-`swrumd.dll` turns other Direct3D programs away on purpose, so that programs we have not checked yet don't end up with broken graphics. The CPU draws them instead. Letting more of them in is the next goal.
+Direct3D 11 programs use the GPU since drivers-2026.12.29. x64 and 32-bit programs have their own `swrumd.dll`, DXVK and NVK. Direct3D 10 has not been checked yet.
+
+### Games tried so far {#games}
+
+| Game | Result |
+|---|---|
+| Among Us (x64) | About 21 fps in practice mode |
+| Human: Fall Flat (32-bit) | About 18 fps on the title screen with lowered graphics |
+| osu! | Menus and song selection checked, playing not yet |
+| SHRED A BILLION | Drawn correctly, but at about 3 fps, too slow to play |
+
+When a game needs more memory than there is, large textures are loaded at a lower resolution.
 
 ## Source code
 

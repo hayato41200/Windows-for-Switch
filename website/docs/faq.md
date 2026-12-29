@@ -12,7 +12,9 @@ This project does not write to the console's eMMC. What gets erased is the micro
 
 ### Can I play PC games on it?
 
-Some, but do not expect much speed yet. Most games are still drawn by the CPU, not the GPU.
+Some light ones. With GPU mode on, Direct3D 11 games are drawn on the GPU, including 32-bit ones.
+
+The games tried so far and their speed are on the [GPU page](./internals/gpu.md#games). The console has 4 GB of memory, so loading can take very long. Games with anti-cheat may not run.
 
 ### Can I go back to the original OS?
 
@@ -40,11 +42,17 @@ For other codes such as `0xD1…` and `0xD2…`, please report them with a photo
 
 ### Windows doesn't start and I want to go back to hekate
 
-Hold Volume Up while the Switch starts to open the UEFI menu, then choose to return to hekate or to power off.
+Press Volume Up while the logo is on the screen. The UEFI settings screen opens, and you can return to hekate or power off from there.
 
 ### It no longer starts after turning on GPU mode
 
 Start it again. The next start goes back to the usual drawing by itself.
+
+### A blue screen appears now and then
+
+`CRITICAL PROCESS DIED` can appear, for example while Windows starts in GPU mode. The cause is not known yet.
+
+If it stays at 0 %, hold the power button to turn the console off and start it again. Small text at the bottom of the screen may name the program that stopped. A photo that includes it is a great help when you [report it](#report-a-problem).
 
 ## Problems while using it
 
@@ -62,6 +70,18 @@ The firmware may not be installed. You can add it on SwitchCenter's "Drivers" pa
 
 It only works at very short range for now, and the cause is still being looked into. Keep the device right next to the console.
 
+### The right Joy-Con doesn't charge or respond
+
+This is a bug in Joy-Con driver 0.6.0. Update to 0.6.3 or later in SwitchCenter.
+
+### The battery drains while charging, or the level is wrong
+
+Update the battery driver to 1.0.0.14 or later. It fixes charging that stayed weak and a level that reached 0 % too early.
+
+### No update is offered for the battery driver
+
+Update SwitchCenter to 0.19.1 or later first. Replacing an old battery driver by hand can hang the restart.
+
 ### My Joy-Con stopped working on the original Switch OS
 
 After pairing a Joy-Con with Windows, attach it to the rail once while the original OS is running.
@@ -76,7 +96,7 @@ You need a USB-C hub or adapter that supports DisplayPort Alt Mode. Nintendo's o
 
 ### Games are slow
 
-Most games are still drawn by the CPU. So far the GPU draws the desktop and Arm64 Vulkan programs.
+With GPU mode off, the CPU draws them. With it on, Direct3D 11 games use the GPU, but heavy 3D games are still too slow to play. Try lower graphics settings and a lower resolution.
 
 ### Task Manager doesn't show the GPU
 

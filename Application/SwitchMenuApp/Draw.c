@@ -667,7 +667,9 @@ EasyMode (
 
 // ---------------------------------------------------------------- advanced mode
 
-STATIC CONST CHAR16  *mTabs[TabCount] = { L"Main", L"Boot", L"Display", L"Tools", L"Monitor", L"Exit" };
+STATIC CONST CHAR16  *mTabs[TabCount] = {
+  L"Main", L"Boot", L"Display", L"Devices", L"Battery", L"Tools", L"Monitor", L"Log", L"Exit"
+};
 
 #define ROW_Y(Index)  (166 + (INTN)(Index) * 58)
 
@@ -710,6 +712,204 @@ Row (
 }
 
 STATIC
+VOID
+DeviceRow (
+  UINTN         Index,
+  CONST CHAR16  *Label
+  )
+{
+  STATIC CONST CHAR16  *Names[4]  = { L"-", L"Ready", L"Off", L"Problem" };
+  STATIC CONST UINT32  Colors[4] = { C_DIM, C_GOOD, C_SOFT, C_WARN };
+  UINTN                State     = mView->DeviceState[Index] & 3;
+  INTN                 Y         = ROW_Y (Index);
+
+  Text (&mFontBody, 36, Y + 2, C_TEXT, Label);
+  TextFit (&mFontSmall, 36, Y + 30, 848, C_DIM, mView->DeviceDetail[Index]);
+  TextRight (&mFontBody, 884, Y + 2, Colors[State], Names[State]);
+}
+
+// ---------------------------------------------------------------- log page
+
+#define LOG_LINES    4096
+#define LOG_ROWS     20
+#define LOG_ROW_H    21
+#define LOG_WIDTH    1224
+#define LOG_CHARS_W  300        // most characters in one line of the screen
+
+typedef struct {
+  UINT32   Start;
+  UINT16   Length;
+  BOOLEAN  Problem;
+} LOG_LINE;
+
+STATIC LOG_LINE  mLine[LOG_LINES];
+STATIC UINTN     mLineCount;
+
+STATIC
+BOOLEAN
+Contains (
+  CONST CHAR16  *Str,
+  UINTN         Length,
+  CONST CHAR16  *Word
+  )
+{
+  UINTN  K, N;
+
+  for (K = 0; K < Length; K++) {
+    for (N = 0; (Word[N] != 0) && (K + N < Length) && (Str[K + N] == Word[N]); N++) {
+    }
+    if (Word[N] == 0) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+STATIC
+BOOLEAN
+LooksBad (
+  CONST CHAR16  *Str,
+  UINTN         Length
+  )
+{
+  STATIC CONST CHAR16  *Words[] = {
+    L"FAIL", L"Fail", L"fail", L"ERROR", L"STOPPED", L"TIMEOUT", L"timeout", L"NO ANSWER", L"not found",
+    L"MISSING", L"did NOT", L"Exception", L"ASSERT"
+  };
+  UINTN                K;
+
+  for (K = 0; K < sizeof (Words) / sizeof (Words[0]); K++) {
+    if (Contains (Str, Length, Words[K])) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+STATIC
+VOID
+AddLine (
+  UINTN    Start,
+  UINTN    Length,
+  BOOLEAN  Problem
+  )
+{
+  UINTN  K;
+
+  if (mLineCount == LOG_LINES) {      // keep the newer half
+    for (K = 0; K < LOG_LINES / 2; K++) {
+      mLine[K] = mLine[K + LOG_LINES / 2];
+    }
+    mLineCount = LOG_LINES / 2;
+  }
+  mLine[mLineCount].Start   = (UINT32)Start;
+  mLine[mLineCount].Length  = (UINT16)Length;
+  mLine[mLineCount].Problem = Problem;
+  mLineCount++;
+}
+
+VOID
+MenuLogIndex (
+  MENU_VIEW  *View
+  )
+{
+  CONST CHAR16  *Log = View->Log;
+  UINTN         Start, End, From, K;
+  INTN          W, Step;
+  BOOLEAN       Problem;
+
+  mLineCount = 0;
+  for (Start = 0; (Log != NULL) && (Start < View->LogLength); Start = End + 1) {
+    for (End = Start; (End < View->LogLength) && (Log[End] != L'\n'); End++) {
+    }
+    K = End;
+    while ((K > Start) && (Log[K - 1] <= L' ')) {
+      K--;
+    }
+    if (K == Start) {
+      continue;                       // empty lines only take room
+    }
+    Problem = LooksBad (&Log[Start], K - Start);
+    if (View->LogProblems && !Problem) {
+      continue;
+    }
+    for (From = Start, W = 0; Start < K; Start++) {
+      Step = (Log[Start] < L' ') ? 0 : mFontSmall.Glyphs[GlyphIndex (Log[Start])].Advance;
+      if ((W + Step > LOG_WIDTH) || (Start - From == LOG_CHARS_W)) {
+        AddLine (From, Start - From, Problem);
+        From = Start;
+        W    = 0;
+      }
+      W += Step;
+    }
+    AddLine (From, K - From, Problem);
+  }
+  MenuLogMove (View, ActLogLast);
+}
+
+VOID
+MenuLogMove (
+  MENU_VIEW  *View,
+  UINTN      Action
+  )
+{
+  UINTN  Last = (mLineCount > LOG_ROWS) ? mLineCount - LOG_ROWS : 0;
+  UINTN  Page = LOG_ROWS - 2;
+
+  switch (Action) {
+    case ActLogFirst: View->LogTop = 0;                                               break;
+    case ActLogOlder: View->LogTop = (View->LogTop > Page) ? View->LogTop - Page : 0; break;
+    case ActLogNewer: View->LogTop += Page;                                           break;
+    default:          View->LogTop = Last;                                            break;
+  }
+  if (View->LogTop > Last) {
+    View->LogTop = Last;
+  }
+}
+
+STATIC
+VOID
+LogPage (
+  VOID
+  )
+{
+  CHAR16          Str[LOG_CHARS_W + 1], Num[12];
+  UINTN           Row, K, N;
+  CONST LOG_LINE  *L;
+  INTN            X;
+
+  for (Row = 0; (Row < LOG_ROWS) && (mView->LogTop + Row < mLineCount); Row++) {
+    L = &mLine[mView->LogTop + Row];
+    for (K = 0, N = 0; K < L->Length; K++) {
+      if (mView->Log[L->Start + K] >= L' ') {
+        Str[N++] = mView->Log[L->Start + K];
+      }
+    }
+    Str[N] = 0;
+    Text (&mFontSmall, 28, 162 + (INTN)Row * LOG_ROW_H, L->Problem ? C_WARN : C_SOFT, Str);
+  }
+  if (mLineCount == 0) {
+    Text (&mFontBody, 28, 176, C_SOFT, (mView->Log == NULL) ? L"The log is not available." : L"No line looks like a problem.");
+  }
+  Fill (0, 590, LW, 1, C_LINE);
+  Button (28, 598, 130, 50, ActLogOlder, L"Older", FALSE);
+  Button (168, 598, 130, 50, ActLogNewer, L"Newer", FALSE);
+  Button (308, 598, 130, 50, ActLogFirst, L"First", FALSE);
+  Button (448, 598, 130, 50, ActLogLast, L"Last", FALSE);
+  Button (618, 598, 250, 50, ActLogFilter, mView->LogProblems ? L"Show all lines" : L"Possible problems", mView->LogProblems);
+
+  X = Text (&mFontBody, 900, 608, C_DIM, L"Line ");
+  Number ((UINT32)((mLineCount == 0) ? 0 : mView->LogTop + 1), 0, Num);
+  X = Text (&mFontBody, X, 608, C_TEXT, Num);
+  X = Text (&mFontBody, X, 608, C_DIM, L" to ");
+  Number ((UINT32)((mView->LogTop + LOG_ROWS < mLineCount) ? mView->LogTop + LOG_ROWS : mLineCount), 0, Num);
+  X = Text (&mFontBody, X, 608, C_TEXT, Num);
+  X = Text (&mFontBody, X, 608, C_DIM, L" of ");
+  Number ((UINT32)mLineCount, 0, Num);
+  Text (&mFontBody, X, 608, C_TEXT, Num);
+}
+
+STATIC
 CONST CHAR16 *
 Help (
   VOID
@@ -728,7 +928,33 @@ Help (
     case ActShell:        return L"A command line. It needs a USB keyboard and is shown in portrait.";
     case ActMode:         return L"Back to the overview.";
   }
+  if (mView->Tab == TabDevices) {
+    return L"What was found while the Switch started. The Log page has every step.";
+  }
+  if (mView->Tab == TabBattery) {
+    return L"Health: how much a full charge holds compared with a new battery.";
+  }
   return L"Choose a page.";
+}
+
+// "A, B"; Out has room for two texts.
+STATIC
+VOID
+Join (
+  CHAR16        *Out,
+  CONST CHAR16  *A,
+  CONST CHAR16  *B
+  )
+{
+  while (*A != 0) {
+    *Out++ = *A++;
+  }
+  *Out++ = L',';
+  *Out++ = L' ';
+  while (*B != 0) {
+    *Out++ = *B++;
+  }
+  *Out = 0;
 }
 
 STATIC
@@ -752,6 +978,7 @@ AdvancedMode (
   UINTN         K, Act;
   INTN          X, W;
   CONST CHAR16  *Rot    = (mView->Rotation == 0) ? L"Normal" : L"180\x00B0";
+  CHAR16        Line[2 * MENU_TEXT + 4];
   CONST CHAR16  *Bright = (mView->Brightness == 0) ? L"Low" : ((mView->Brightness == 1) ? L"Mid" : L"High");
 
   // The page first: the keys go through its lines, then the tabs.
@@ -775,6 +1002,27 @@ AdvancedMode (
     case TabDisplay:
       Row (0, ActRotate, L"Rotation", Rot, TRUE);
       Row (1, ActBright, L"Brightness", Bright, TRUE);
+      break;
+    case TabDevices:
+      DeviceRow (0, L"USB");
+      DeviceRow (1, L"TV output");
+      DeviceRow (2, L"Wi-Fi");
+      DeviceRow (3, L"Bluetooth");
+      DeviceRow (4, L"Touch screen");
+      DeviceRow (5, L"Audio");
+      break;
+    case TabBattery:
+      Join (Line, mView->Battery, mView->Charge);
+      Row (0, ActNone, L"Charge", Line, FALSE);
+      Join (Line, mView->Voltage, mView->Current);
+      Row (1, ActNone, L"Voltage and current", Line, FALSE);
+      Row (2, ActNone, L"Battery temperature", mView->BatteryTemp, FALSE);
+      Row (3, ActNone, L"Full charge", mView->BatteryFull, FALSE);
+      Row (4, ActNone, L"Health", mView->BatteryHealth, FALSE);
+      Row (5, ActNone, L"Charge cycles", mView->BatteryCycles, FALSE);
+      break;
+    case TabLog:
+      LogPage ();
       break;
     case TabTools:
       Row (0, ActBootManager, L"Boot Manager", L"All systems and boot order", FALSE);
@@ -814,6 +1062,10 @@ AdvancedMode (
     }
     TextCenter (&mFontHead, X, 94, W, 56, (K == mView->Tab) ? 0xFFFFFF : C_SOFT, mTabs[K]);
     X += W;
+  }
+
+  if (mView->Tab == TabLog) {
+    return;                           // needs the whole width
   }
 
   Fill (SIDE_X, 153, 1, BOT_Y - 153, C_LINE);

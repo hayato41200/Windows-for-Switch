@@ -2,7 +2,7 @@
  * is and writes the picture as a PPM.
  *   gcc -O2 -fshort-wchar -DHOST_PREVIEW -I Application/SwitchMenuApp \
  *       Tools/menu-assets/preview.c Application/SwitchMenuApp/Draw.c -o preview
- *   ./preview out.ppm easy|<tab 0..5> [steps the focus is moved on] [action pressed]
+ *   ./preview out.ppm easy|<tab 0..8> [steps the focus is moved on] [action pressed]
  * It checks that no two items overlap and that all are on the screen (code 2).
  */
 #include <stdio.h>
@@ -32,7 +32,7 @@ int main(int argc, char **argv)
     put(v.BootTitle[0], "Windows"); put(v.BootSub[0], "microSD, 238.3 GB");
     put(v.BootTitle[1], "UEFI Shell"); put(v.BootSub[1], "Built in");
     put(v.BootTitle[2], "UEFI SanDisk Extreme Pro 4C530001230815"); put(v.BootSub[2], "USB");
-    put(v.Version, "R452H"); put(v.Speed, "1020 MHz");
+    put(v.Version, "R454H"); put(v.Speed, "1020 MHz");
     put(v.Sd, "238.3 GB"); put(v.Usb, "SanDisk, 57.8 GB");
     put(v.Temp, "41 \xb0""C"); put(v.BoardTemp, "38 \xb0""C");
     put(v.Battery, "82 %"); put(v.Charge, "Charging"); put(v.Voltage, "4.12 V"); put(v.Current, "+1240 mA");
@@ -41,6 +41,25 @@ int main(int argc, char **argv)
     v.GraphCount = 40;
     for (i = 0; i < ConCount; i++) v.Connection[i] = con[i];
     v.Chain = L"hekate";
+    {
+        static const char *det[MENU_DEVICES] = { "Charger or powered hub at the start; 3 USB devices now", "Adapter 2109:0103 found, but no TV on it",
+            "Broadcom BCM4356 (PCI Express)", "No answer to HCI reset", "Controller 3670 (I2C)", "Realtek codec (I2C)" };
+        static const UINT8 st[MENU_DEVICES] = { DevReady, DevOff, DevReady, DevFailed, DevReady, DevReady };
+        static CHAR16 log[65536];
+        char line[400]; int n = 0, c;
+        for (i = 0; i < MENU_DEVICES; i++) { v.DeviceState[i] = st[i]; for (k = 0; det[i][k]; k++) v.DeviceDetail[i][k] = (CHAR16)det[i][k]; }
+        put(v.BatteryTemp, "31 \xb0""C"); put(v.BatteryFull, "3235 mAh (new: 4310 mAh)"); put(v.BatteryHealth, "75 %"); put(v.BatteryCycles, "412.3");
+        for (i = 0; i < 300; i++) {
+            c = i % 9;
+            snprintf(line, sizeof line, c == 0 ? "\r\n---- step %d ----\r\n" : c == 4 ? "R390 Bluetooth: UART-D clock started, BT powered, HCI_Reset NO ANSWER (wake PH5=%d)\r\n" :
+                     c == 6 ? "R424 DP_CFG_AND_START_HPD: alerts=0004 S1=%04x lastcmd=0 (0=complete 2=aborted 4=invalid 6=rejected 7=terminated) and a line that is so long that it has to go on in the next line of the screen, because it is wider than that\r\n" :
+                     "R363 battery: %d%% 4051mV current=1240 mA (raw 0f80, + = charging) BM92T S1=8083\r\n", i);
+            for (k = 0; line[k]; k++) log[n++] = (CHAR16)line[k];
+        }
+        v.Log = log; v.LogLength = (UINTN)n; v.LogProblems = getenv("PROBLEMS") != NULL;
+        if (getenv("NOLOG")) v.LogLength = 0;
+        MenuLogIndex(&v);
+    }
     if (argc > 5) v.Status = L"\\bootloader\\update.bin not found on the SD.";
     MenuRender(canvas, NULL, &v);
     v.Focus = gMenuItems[step % gMenuItemCount].Action;

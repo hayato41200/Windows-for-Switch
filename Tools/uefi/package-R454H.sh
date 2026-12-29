@@ -70,11 +70,14 @@
 # and goes on 3 s after it is done, instead of a 45 s countdown on top of it; waits that only
 # watched or measured something are cut (R451_TRIM). STAGE1=1 builds it without the cuts (R451H-S1).
 # R452: the touch menu becomes a settings screen (Easy Mode / Advanced Mode, Application/SwitchMenuApp).
+# R453: our logo leaves the screen when Windows draws its own.
+# R454: settings screen pages Devices (state and reason), Battery (health, cycles, temperature)
+# and Log (the boot log SwitchSplashDxe keeps); battery current corrected by the gauge's gain.
 set -euo pipefail
 
 ROOT=/mnt/d/Codex/SwitchWOA-Bootstrap
-REPO="${REPO:-/mnt/d/Codex/Windows-for-Switch-bootlogo}"
-OUT="$ROOT/outputs/Switch-UEFI-R453H-HEKATE"
+REPO="${REPO:-/mnt/d/Codex/Windows-for-Switch-pages}"
+OUT="$ROOT/outputs/Switch-UEFI-R454H-HEKATE"
 WORK="$ROOT/work/edk2"
 PKG="$WORK/NintendoSwitchPkg"
 R411="$ROOT/outputs/Switch-UEFI-R411-GPU"
@@ -114,7 +117,7 @@ test ! -e "$FWDIR"
 for d in "${NEWDIRS[@]}" "${NEWFILES[@]}"; do test ! -e "$PKG/$d"; done
 test ! -e "$PKG/Application"
 mkdir -p "$OUT/live-before-build"
-{ sed '/^#endif/d' "$R411/FwReleaseInfo-R411.h"; echo '#define __SWOA_UEFI_VERSION__ "R453H"'; echo '#endif'; } > "$OUT/FwReleaseInfo.h"
+{ sed '/^#endif/d' "$R411/FwReleaseInfo-R411.h"; echo '#define __SWOA_UEFI_VERSION__ "R454H"'; echo '#endif'; } > "$OUT/FwReleaseInfo.h"
 for rel in "${!SWAP[@]}"; do test -f "$PKG/$rel" && test -f "${SWAP[$rel]}"; done
 for i in 0 1 2; do test -f "${XHCI_SRC[$i]}" && test -f "${XHCI_DST[$i]}"; done
 
@@ -135,9 +138,9 @@ for i in 0 1 2; do cp "${XHCI_SRC[$i]}" "${XHCI_DST[$i]}"; done
 for d in "${NEWDIRS[@]}"; do mkdir -p "$PKG/$(dirname "$d")"; cp -r "$REPO/$d" "$PKG/$d"; done
 for f in "${NEWFILES[@]}"; do cp "$REPO/$f" "$PKG/$f"; done
 mkdir -p "$OUT/inputs"
-cp "$PKG/Drivers/UsbPowerAuditDxe/UsbPowerAudit.c" "$OUT/inputs/UsbPowerAudit-R453H.c"
-cp "$REPO/AcpiTables/Dsdt/Dsdt.asl" "$OUT/inputs/Dsdt-R453H.asl"
-cp "$REPO/AcpiTables/Gtdt.aslc" "$OUT/inputs/Gtdt-R453H.aslc"
+cp "$PKG/Drivers/UsbPowerAuditDxe/UsbPowerAudit.c" "$OUT/inputs/UsbPowerAudit-R454H.c"
+cp "$REPO/AcpiTables/Dsdt/Dsdt.asl" "$OUT/inputs/Dsdt-R454H.asl"
+cp "$REPO/AcpiTables/Gtdt.aslc" "$OUT/inputs/Gtdt-R454H.aslc"
 sha256sum "$OUT/inputs/"* > "$OUT/inputs/SHA256.txt"
 
 cd "$WORK"

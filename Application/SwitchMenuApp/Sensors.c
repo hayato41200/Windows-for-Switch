@@ -32,7 +32,13 @@
 #define MAX17050_ADDR        0x36
 #define MAX17050_REPSOC      0x06
 #define MAX17050_VCELL       0x09
+#define MAX17050_TEMP        0x08         // signed, 1/256 degree C
 #define MAX17050_CURRENT     0x0A
+#define MAX17050_FULLCAP     0x10
+#define MAX17050_CYCLES      0x17         // 1 % of a full cycle
+#define MAX17050_DESIGNCAP   0x18
+#define MAX17050_CGAIN       0x2E         // gain of the current reading, 0x4000 = 1.0
+#define MAX17050_CGAIN_ONE   0x4000
 #define TMP451_ADDR          0x4C
 #define TMP451_BOARD         0x00
 #define TMP451_SOC           0x01
@@ -220,6 +226,59 @@ SetBrightness (
   }
 }
 
+// ---------------------------------------------------------------- battery
+
+// Current and capacities are measured on a 5 mOhm resistor (0.3125 mA and 1 mAh
+// per count at gain 1.0) and contain the gain of the gauge.
+STATIC
+INT32
+Ungain (
+  IN INT32  Value
+  )
+{
+  UINT32  Gain;
+
+  if (!ReadReg (MAX17050_ADDR, MAX17050_CGAIN, 2, &Gain) || (Gain < 0x1000) || (Gain > 0x7FFF)) {
+    Gain = MAX17050_CGAIN_ONE;
+  }
+  return Value * MAX17050_CGAIN_ONE / (INT32)Gain;
+}
+
+STATIC
+VOID
+ReadBatteryDetails (
+  IN OUT MENU_VIEW  *View
+  )
+{
+  UINT32  V, Full, Design;
+  INT32   T;
+
+  if (ReadReg (MAX17050_ADDR, MAX17050_TEMP, 2, &V)) {
+    T = (INT32)(INT16)V / 256;
+    UnicodeSPrint (View->BatteryTemp, sizeof (View->BatteryTemp), L"%d %cC", T, 0xB0);
+  } else {
+    StrCpyS (View->BatteryTemp, MENU_TEXT, L"-");
+  }
+
+  StrCpyS (View->BatteryFull, MENU_TEXT, L"-");
+  StrCpyS (View->BatteryHealth, MENU_TEXT, L"-");
+  if (ReadReg (MAX17050_ADDR, MAX17050_FULLCAP, 2, &Full) && (Full != 0)) {
+    if (ReadReg (MAX17050_ADDR, MAX17050_DESIGNCAP, 2, &Design) && (Design != 0)) {
+      UnicodeSPrint (View->BatteryFull, sizeof (View->BatteryFull), L"%d mAh (new: %d mAh)",
+                     Ungain ((INT32)Full), Ungain ((INT32)Design));
+      UnicodeSPrint (View->BatteryHealth, sizeof (View->BatteryHealth), L"%u %%", (Full * 100 + Design / 2) / Design);
+    } else {
+      UnicodeSPrint (View->BatteryFull, sizeof (View->BatteryFull), L"%d mAh", Ungain ((INT32)Full));
+    }
+  }
+
+  if (ReadReg (MAX17050_ADDR, MAX17050_CYCLES, 2, &V)) {
+    UnicodeSPrint (View->BatteryCycles, sizeof (View->BatteryCycles), L"%u.%u", V / 100, V / 10 % 10);
+  } else {
+    StrCpyS (View->BatteryCycles, MENU_TEXT, L"-");
+  }
+}
+
 // ---------------------------------------------------------------- texts
 
 VOID
@@ -275,7 +334,7 @@ SensorsRead (
     StrCpyS (View->Voltage, MENU_TEXT, L"-");
   }
   if (ReadReg (MAX17050_ADDR, MAX17050_CURRENT, 2, &V)) {
-    Ma = (INT32)(INT16)V * 5 / 16;
+    Ma = Ungain ((INT32)(INT16)V * 5 / 16);
     UnicodeSPrint (View->Current, sizeof (View->Current), L"%s%d mA", (Ma > 0) ? L"+" : L"", Ma);
   } else {
     StrCpyS (View->Current, MENU_TEXT, L"-");
@@ -292,6 +351,8 @@ SensorsRead (
     View->Connection[ConUsbC] = NULL;
     StrCpyS (View->Charge, MENU_TEXT, L"-");
   }
+
+  ReadBatteryDetails (View);
 
   View->FanPercent = FanPercent ();
   Rpm              = (View->FanPercent != 0) ? FanRpm () : 0;

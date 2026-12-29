@@ -331,8 +331,29 @@ SplashMenuRequested (
   return Asked;
 }
 
+STATIC
+UINTN
+EFIAPI
+SplashGetLog (
+  OUT CHAR16  *Buffer,
+  IN  UINTN   Size
+  )
+{
+  UINTN    Count, From, Index;
+  EFI_TPL  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);      // nobody prints in between
+
+  Count = (mLogEnd > LOG_CHARS) ? LOG_CHARS : mLogEnd;
+  Count = (Count > Size) ? Size : Count;
+  From  = mLogEnd - Count;
+  for (Index = 0; Index < Count; Index++) {
+    Buffer[Index] = mLog[(From + Index) & (LOG_CHARS - 1)];
+  }
+  gBS->RestoreTPL (OldTpl);
+  return Count;
+}
+
 STATIC SWITCH_SPLASH_PROTOCOL  mSplash = {
-  SplashShow, SplashRelease, SplashSetProgress, SplashMenuRequested
+  SplashShow, SplashRelease, SplashSetProgress, SplashMenuRequested, SplashGetLog
 };
 
 // ---------------------------------------------------------------- hooks

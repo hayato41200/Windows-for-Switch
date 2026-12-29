@@ -39,6 +39,8 @@ typedef unsigned char   BOOLEAN;
 #define MENU_MAX_ITEMS  32
 #define MENU_GRAPH      60      // temperature samples
 #define MENU_TEXT       48
+#define MENU_DETAIL     112
+#define MENU_DEVICES    6
 
 typedef enum {
   ActNone,
@@ -55,11 +57,20 @@ typedef enum {
   ActBrightHigh,
   ActBootManager,
   ActShell,
+  ActLogOlder,
+  ActLogNewer,
+  ActLogFirst,
+  ActLogLast,
+  ActLogFilter,                 // all lines <-> possible problems
   ActTab0   = 0x40,             // + MENU_TAB
   ActBoot0  = 0x60              // + index in the boot list
 } MENU_ACTION;
 
-typedef enum { TabMain, TabBoot, TabDisplay, TabTools, TabMonitor, TabExit, TabCount } MENU_TAB;
+typedef enum {
+  TabMain, TabBoot, TabDisplay, TabDevices, TabBattery, TabTools, TabMonitor, TabLog, TabExit, TabCount
+} MENU_TAB;
+
+typedef enum { DevUnknown, DevReady, DevOff, DevFailed } MENU_DEVICE_STATE;     // as SWITCH_BRING_UP_STATE
 
 typedef enum { ConUsbC, ConTouch, ConTv, ConAudio, ConWifi, ConBluetooth, ConCount } MENU_CONNECTION;
 
@@ -98,6 +109,16 @@ typedef struct {
   UINT8         Graph[MENU_GRAPH];           // degrees C, oldest first
   UINTN         GraphCount;
   CONST CHAR16  *Connection[ConCount];
+  UINT8         DeviceState[MENU_DEVICES];   // MENU_DEVICE_STATE, order of SWITCH_BRING_UP_DEVICE
+  CHAR16        DeviceDetail[MENU_DEVICES][MENU_DETAIL];
+  CHAR16        BatteryTemp[MENU_TEXT];
+  CHAR16        BatteryFull[MENU_TEXT];
+  CHAR16        BatteryHealth[MENU_TEXT];
+  CHAR16        BatteryCycles[MENU_TEXT];
+  CONST CHAR16  *Log;                        // LogLength characters, or NULL
+  UINTN         LogLength;
+  BOOLEAN       LogProblems;                 // only the lines that look like a problem
+  UINTN         LogTop;                      // first line on the screen
   CONST CHAR16  *Chain;
   CONST CHAR16  *Status;                     // message in the bottom bar, or NULL
 } MENU_VIEW;
@@ -120,6 +141,20 @@ MenuRender (
   UINT32        *Canvas,
   CONST UINT32  *Background,
   MENU_VIEW     *View
+  );
+
+// Splits View->Log into lines (all, or with LogProblems the suspicious ones) and
+// goes to the last one. Call when the log or LogProblems has changed.
+VOID
+MenuLogIndex (
+  MENU_VIEW  *View
+  );
+
+// ActLogOlder, ActLogNewer, ActLogFirst or ActLogLast.
+VOID
+MenuLogMove (
+  MENU_VIEW  *View,
+  UINTN      Action
   );
 
 // The action at a point of the last picture, or ActNone.

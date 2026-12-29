@@ -21,6 +21,9 @@ typedef struct {
   // TRUE once if VOL+ was pressed while the logo was shown. For SidebandButtonDxe,
   // whose timer does not run during the bring-up (it holds TPL_CALLBACK).
   BOOLEAN (EFIAPI *MenuRequested)(VOID);
+  // Copies the newest part of the kept log, at most Size characters (no
+  // terminator). Returns the number copied.
+  UINTN   (EFIAPI *GetLog)(OUT CHAR16 *Buffer, IN UINTN Size);
 } SWITCH_SPLASH_PROTOCOL;
 
 extern EFI_GUID gSwitchSplashProtocolGuid;

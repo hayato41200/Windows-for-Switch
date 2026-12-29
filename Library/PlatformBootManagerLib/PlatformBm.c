@@ -476,7 +476,7 @@ PlatformRegisterOptionsAndKeys (
   VolUp.ScanCode    = SCAN_UP;
   VolUp.UnicodeChar = CHAR_NULL;
   mSwitchMenuOption = PlatformRegisterFvBootOption (
-                        &mSwitchMenuAppFile, L"Switch touch menu",
+                        &mSwitchMenuAppFile, L"Switch UEFI settings",
                         LOAD_OPTION_ACTIVE | LOAD_OPTION_HIDDEN | LOAD_OPTION_CATEGORY_APP
                         );
   EfiBootManagerDeleteKeyOptionVariable (NULL, 0, &VolUp, NULL);

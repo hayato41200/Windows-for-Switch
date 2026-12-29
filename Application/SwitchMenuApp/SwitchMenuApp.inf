@@ -1,5 +1,5 @@
-# SwitchMenuApp.inf: touch boot menu (VOL+ at boot): Boot Windows, Return to hekate,
-# UEFI settings, Power off. GOP drawing, SwitchTouchDxe touch, side buttons as keys.
+# SwitchMenuApp.inf: the settings screen (VOL+ at the start), Easy Mode and Advanced
+# Mode. GOP drawing, SwitchTouchDxe touch, side buttons as keys.
 
 [Defines]
   INF_VERSION                    = 0x00010005
@@ -13,6 +13,8 @@
   SwitchMenu.c
   Draw.c
   Draw.h
+  Sensors.c
+  Sensors.h
   Assets.h
 
 [Packages]
@@ -22,6 +24,7 @@
   NintendoSwitchPkg/NintendoSwitch.dec
 
 [LibraryClasses]
+  ArmGenericTimerCounterLib
   ArmLib
   BaseLib
   BaseMemoryLib
@@ -31,6 +34,7 @@
   IoLib
   MemoryAllocationLib
   PrintLib
+  TimerLib
   UefiApplicationEntryPoint
   UefiBootManagerLib
   UefiBootServicesTableLib
@@ -43,5 +47,7 @@
 [Protocols]
   gEfiGraphicsOutputProtocolGuid
   gEfiAbsolutePointerProtocolGuid
+  gEfiBlockIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gSwitchBringUpProtocolGuid
   gSwitchSplashProtocolGuid

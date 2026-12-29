@@ -11,6 +11,11 @@ typedef struct {
   // Runs the whole bring-up; returns when it is done. Only the first call does
   // anything. Call at TPL_APPLICATION.
   VOID (EFIAPI *Run)(VOID);
+  // What it found, for the settings screen (Application/SwitchMenuApp).
+  BOOLEAN  TvOn;
+  BOOLEAN  AudioFound;
+  BOOLEAN  BluetoothFound;
+  BOOLEAN  WifiFound;
 } SWITCH_BRING_UP_PROTOCOL;
 
 extern EFI_GUID gSwitchBringUpProtocolGuid;

@@ -236,6 +236,7 @@ STATIC BOOLEAN mR363SinkMode;
 // switchbattery.sys v4 can switch VBUS / the charge path when something is
 // plugged in under Windows.
 STATIC BOOLEAN mR378NoPartner;
+STATIC BOOLEAN mR390Answers, mR404Found;     // R452: Bluetooth and Wi-Fi, for the settings screen
 
 typedef enum {
   R300_GATE_NOT_ENTERED = 0,
@@ -4498,6 +4499,7 @@ STATIC VOID R390BluetoothPowerOn (VOID) {
   // 04 0E 0C 01 01 10 status hci_ver hci_rev(2) lmp_ver manufacturer(2) lmp_subver(2)
   Print (L"R390 Bluetooth: HCI ok, HCI %02x rev %04x LMP %02x maker %04x subver %04x (maker 000f = Broadcom)\r\n",
          Ev[7], Ev[8] | (Ev[9] << 8), Ev[10], Ev[11] | (Ev[12] << 8), Ev[13] | (Ev[14] << 8));
+  mR390Answers = TRUE;
 }
 
 // Raise VDD_CPU first, park CCLK on PLLP (408 MHz), reprogram and relock
@@ -8435,7 +8437,8 @@ STATIC VOID R404WifiPcie (VOID) {
 Done:
   Print (L"R404 wifi: %s. PLLE=%08x UPHY=%08x->%08x XP=%08x LNK=%08x ID=%08x chip=%08x\r\n",
          Stage, Car[0x0E8 / 4], UphyWas, Pad[0x360 / 4], Xp, Lnk, Id, Chip);
-  if ((Chip & 0xFFFFU) == 0x4356U)
+  mR404Found = (Chip & 0xFFFFU) == 0x4356U;
+  if (mR404Found)
     Print (L"R404 wifi: BCM4356 rev %u found on PCIe.\r\n", (Chip >> 16) & 0xFU);
   Print (L"R404 wifi: SErrors caught %u, skipped %u (handler %s)\r\n", mR404SErrors, mR404Skipped,
          Cpu != NULL ? L"on" : L"MISSING");
@@ -8458,11 +8461,18 @@ STATIC VOID EFIAPI R404RunAll (EFI_EVENT Event, VOID *Context) {
 
 // R451: signalling the event runs R404RunAll at TPL_CALLBACK, as the timer did,
 // before SignalEvent returns. RunTest closes the event.
+STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp;
+
 STATIC VOID EFIAPI R451Run (VOID) {
   EFI_EVENT Event = mStartEvent;
   if (Event == NULL) return;
   mStartEvent = NULL;
   gBS->SignalEvent (Event);
+  // R452: for the settings screen.
+  mR451BringUp.TvOn = mR429Ok;
+  mR451BringUp.AudioFound = mR395CodecAnswers;
+  mR451BringUp.BluetoothFound = mR390Answers;
+  mR451BringUp.WifiFound = mR404Found;
 }
 STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp = { R451Run };
 

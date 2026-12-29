@@ -42,6 +42,7 @@
 #define FRAME_100NS        333333      // 30 frames per second
 #define LOG_CHARS          0x10000     // power of 2
 #define VOL_DOWN_FRAMES    5           // about 170 ms
+#define VOL_UP_FRAMES      2
 #define QUIET_LIMIT_MS     45000       // no text and no progress: show the log
 #define LOADER_LIMIT_MS    60000       // the same once a boot option runs
 
@@ -65,16 +66,19 @@ STATIC BOOLEAN            mKeepLog;        // the log was asked for: no logo aga
 STATIC UINT64             mStart;          // counter at the first frame
 STATIC volatile UINT64    mLastActivity;
 STATIC UINT32             mBarTarget, mBar;   // 0..1000
-STATIC UINT32             mVolDown;
+STATIC UINT32             mVolDown, mVolUp;
+STATIC volatile BOOLEAN   mMenu;           // VOL+ was pressed
 
 STATIC CHAR16             *mLog;
 STATIC volatile UINTN     mLogEnd;         // characters ever written
 
 STATIC UINT32             *mCanvas;        // landscape picture
 
-// Points that are lit in the finished picture: did someone else draw there?
+// Did someone else draw? Points that are lit in the finished picture, then four
+// inside the squares of the Windows logo, which covers none of the first five.
 STATIC CONST UINT32       mProbes[][2] = {
-  { 527, 260 }, { 571, 260 }, { 640, 212 }, { 709, 260 }, { 752, 247 }
+  { 527, 260 }, { 571, 260 }, { 640, 212 }, { 709, 260 }, { 752, 247 },
+  { 625, 260 }, { 655, 260 }, { 625, 290 }, { 655, 290 }
 };
 STATIC UINT32             mProbeValue[ARRAY_SIZE (mProbes)];
 
@@ -158,6 +162,30 @@ BlackScreen (
   }
 }
 
+// Take the logo off the screen but leave what someone else has drawn: only the
+// pixels that still show our picture turn black.
+STATIC
+VOID
+EraseLogo (
+  VOID
+  )
+{
+  CONST UINT32  *From = mCanvas;
+  UINT32        *To;
+  UINTN         X, Y;
+
+  for (Y = 0; Y < SPLASH_H; Y++) {
+    for (X = 0; X < SPLASH_W; X++, From++) {
+      if ((*From & 0xFFFFFF) != 0) {
+        To = Pixel (X, Y);
+        if (((*To ^ *From) & 0xFFFFFF) == 0) {
+          *To = 0;
+        }
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- the log
 
 STATIC
@@ -222,6 +250,18 @@ EndSplash (
   gBS->SetTimer (mTimer, TimerCancel, 0);
 }
 
+// Windows takes the screen. It does not always clear it before it draws its own
+// logo (seen after a start from the settings screen).
+STATIC
+VOID
+HandOver (
+  VOID
+  )
+{
+  EndSplash ();
+  EraseLogo ();
+}
+
 STATIC
 BOOLEAN
 EFIAPI
@@ -255,6 +295,8 @@ SplashShow (
   mBar          = 0;
   mBarTarget    = 0;
   mVolDown      = 0;
+  mVolUp        = 0;
+  mMenu         = FALSE;
   mBooting      = FALSE;
   mStart        = GetPerformanceCounter ();
   mLastActivity = mStart;
@@ -276,7 +318,22 @@ SplashSetProgress (
   mLastActivity = GetPerformanceCounter ();
 }
 
-STATIC SWITCH_SPLASH_PROTOCOL  mSplash = { SplashShow, SplashRelease, SplashSetProgress };
+STATIC
+BOOLEAN
+EFIAPI
+SplashMenuRequested (
+  VOID
+  )
+{
+  BOOLEAN  Asked = mMenu;
+
+  mMenu = FALSE;
+  return Asked;
+}
+
+STATIC SWITCH_SPLASH_PROTOCOL  mSplash = {
+  SplashShow, SplashRelease, SplashSetProgress, SplashMenuRequested
+};
 
 // ---------------------------------------------------------------- hooks
 
@@ -317,7 +374,7 @@ HookClearScreen (
       Keep (L"\r\n");
       return EFI_SUCCESS;
     }
-    EndSplash ();
+    HandOver ();
   }
   return mClearScreen (This);
 }
@@ -331,7 +388,7 @@ HookSetMode (
   )
 {
   if (mActive && mBooting) {
-    EndSplash ();
+    HandOver ();
   }
   return mSetMode (This, ModeNumber);
 }
@@ -345,7 +402,7 @@ HookReset (
   )
 {
   if (mActive && mBooting) {
-    EndSplash ();
+    HandOver ();
   }
   return mReset (This, ExtendedVerification);
 }
@@ -367,7 +424,12 @@ HookBlt (
   )
 {
   if (mActive && (BltOperation != EfiBltVideoToBltBuffer)) {
-    return EFI_SUCCESS;
+    // The text console only draws lines of text and the cursor here. Anything
+    // taller comes from the loader: it takes the screen.
+    if (!mBooting || (Height <= 2 * EFI_GLYPH_HEIGHT)) {
+      return EFI_SUCCESS;
+    }
+    HandOver ();
   }
   return mBlt (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
 }
@@ -391,11 +453,15 @@ OnTimer (
   if (mBooting) {
     ReadProbes (Now);
     if (CompareMem (Now, mProbeValue, sizeof (Now)) != 0) {
-      EndSplash ();          // Windows draws: leave the screen as it is
+      HandOver ();           // Windows draws
       return;
     }
   }
 
+  mVolUp = (gpio_read (GPIO_BY_NAME (BUTTON_VOL_UP)) == 0) ? mVolUp + 1 : 0;
+  if (!mBooting && (mVolUp >= VOL_UP_FRAMES)) {
+    mMenu = TRUE;
+  }
   mVolDown = (gpio_read (GPIO_BY_NAME (BUTTON_VOL_DOWN)) == 0) ? mVolDown + 1 : 0;
   if ((mVolDown >= VOL_DOWN_FRAMES) ||
       (MsSince (mLastActivity) > (mBooting ? LOADER_LIMIT_MS : QUIET_LIMIT_MS))) {
@@ -430,7 +496,7 @@ OnExitBootServices (
   )
 {
   if (mActive) {
-    EndSplash ();
+    HandOver ();
   }
 }
 

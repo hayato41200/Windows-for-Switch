@@ -1,25 +1,29 @@
 /** @file
-  SwitchMenuApp: a touch boot menu for the Switch UEFI.
+  SwitchMenuApp: the settings screen of the Switch UEFI.
 
-  Opened by holding VOL+ during boot (PlatformBootManagerLib hot key), and when
-  nothing could be booted. Four large buttons, drawn with GOP in landscape:
+  Opened by VOL+ during the start (PlatformBootManagerLib hot key), and when
+  nothing could be started. Easy Mode shows the state of the hardware, the boot
+  options and the ways out; Advanced Mode has pages (Draw.c):
 
-    Boot Windows      the Windows Boot Manager option (else the first boot option)
+    Start Windows     the boot option with \EFI\Microsoft\Boot\bootmgfw.efi (else
+                      the first one that is not the shell)
     Return to hekate  reboot-to-payload with \bootloader\update.bin from the SD,
                       the same steps as the Windows power button driver
                       (switchpwrbtn: SCLK, IRAM 0x40010000, PMC scratch, MAIN_RST);
                       without the file, on the hekate chain: PSCI reset (bl31 R2P)
-    UEFI settings     the stock Boot Manager / setup (UiApp)
-    Power off         MAX77620 ONOFFCNFG2 &= ~SFT_RST_WK, ONOFFCNFG1 = SFT_RST,
+    Boot Manager      the stock Boot Manager / setup (UiApp)
+    Power Off         MAX77620 ONOFFCNFG2 &= ~SFT_RST_WK, ONOFFCNFG1 = SFT_RST,
                       then PWR_OFF (switchpwrbtn values)
 
-  Input: touch (SwitchTouchDxe, EFI_ABSOLUTE_POINTER in framebuffer coordinates;
-  a button acts when the finger is lifted inside it), or the keys: VOL+/VOL- (Up /
-  Down) move the highlight, POWER (Enter) selects, held POWER (Esc) leaves the menu.
+  Nothing is saved: the UEFI variables live in RAM and the SD is read-only here.
 
-  The framebuffer is 720 x 1280 portrait; the menu is drawn (Draw.c) on a
-  1280 x 720 landscape canvas and turned into it. "Rotate" turns the picture by
-  180 degrees and remembers it in the SwitchMenuRotation variable.
+  Input: touch (SwitchTouchDxe, EFI_ABSOLUTE_POINTER in framebuffer coordinates;
+  an item acts when the finger is lifted inside it), or the keys: VOL+/VOL- (Up /
+  Down) move, POWER (Enter) selects, held POWER (Esc) goes back: from Advanced to
+  Easy Mode, and from there on with the start.
+
+  The framebuffer is 720 x 1280 portrait; the screen is drawn on a 1280 x 720
+  landscape canvas and turned into it.
 **/
 
 #include <Uefi.h>
@@ -40,10 +44,15 @@
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/AbsolutePointer.h>
 #include <Protocol/SimpleFileSystem.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/SwitchSplash.h>
+#include <Protocol/SwitchBringUp.h>
 #include <Guid/FileInfo.h>
 
+#include <FwReleaseInfo.h>
+
 #include "Draw.h"
+#include "Sensors.h"
 
 // ---------------------------------------------------------------- constants
 
@@ -95,6 +104,9 @@ STATIC BOOLEAN                         mPortrait;     // framebuffer taller than
 STATIC UINT8                           mRotation;     // 0 or 1 (180 degrees)
 STATIC MENU_VIEW                       mView;
 STATIC CHAR16                          mStatus[128];
+STATIC UINT16                          mBootNumber[MENU_MAX_BOOT];   // Boot#### of the listed options
+STATIC UINTN                           mWindows;      // index in the list, or MENU_MAX_BOOT
+STATIC BOOLEAN                         mTouching;
 
 // ---------------------------------------------------------------- drawing
 
@@ -166,8 +178,8 @@ Render (
 {
   UINTN  Lx, Ly;
 
-  mView.TouchDriver = (mTouch != NULL);
-  mView.Status      = (mStatus[0] != L'\0') ? mStatus : NULL;
+  mView.Connection[ConTouch] = (mTouch != NULL) ? L"Ready" : L"Not found";
+  mView.Status = (mStatus[0] != L'\0') ? mStatus : NULL;
   MenuRender (mCanvas, mBackground, &mView);
   for (Ly = 0; Ly < LH; Ly++) {
     for (Lx = 0; Lx < LW; Lx++) {
@@ -207,6 +219,7 @@ Overwritten (
 
 STATIC
 VOID
+EFIAPI
 SetStatus (
   IN UINT32        Color,     // kept for the call sites; one colour for messages
   IN CONST CHAR16  *Format,
@@ -232,72 +245,241 @@ ClearForText (
   gST->ConOut->ClearScreen (gST->ConOut);
 }
 
+// The kind of a drive, from its device path.
 STATIC
-VOID
-BootWindows (
-  VOID
+CONST CHAR16 *
+DriveKind (
+  IN EFI_DEVICE_PATH_PROTOCOL  *Path
   )
 {
-  EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
-  UINTN                         Count, Index, Pick;
-  SWITCH_SPLASH_PROTOCOL        *Splash;
-
-  Options = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
-  Pick    = Count;
-  // 1. "Windows Boot Manager"; 2. the first active boot option that is not the shell.
-  for (Index = 0; Index < Count && Pick == Count; Index++) {
-    if (((Options[Index].Attributes & LOAD_OPTION_ACTIVE) != 0) &&
-        ((Options[Index].Attributes & LOAD_OPTION_CATEGORY) == LOAD_OPTION_CATEGORY_BOOT) &&
-        (Options[Index].Description != NULL) &&
-        (StrStr (Options[Index].Description, L"Windows Boot Manager") != NULL)) {
-      Pick = Index;
+  for ( ; (Path != NULL) && !IsDevicePathEnd (Path); Path = NextDevicePathNode (Path)) {
+    if ((DevicePathType (Path) == MESSAGING_DEVICE_PATH) &&
+        ((DevicePathSubType (Path) == MSG_USB_DP) || (DevicePathSubType (Path) == MSG_USB_WWID_DP))) {
+      return L"USB";
+    }
+    if ((DevicePathType (Path) == MEDIA_DEVICE_PATH) && (DevicePathSubType (Path) == MEDIA_PIWG_FW_VOL_DP)) {
+      return L"Built in";
     }
   }
-  for (Index = 0; Index < Count && Pick == Count; Index++) {
-    if (((Options[Index].Attributes & LOAD_OPTION_ACTIVE) != 0) &&
-        ((Options[Index].Attributes & LOAD_OPTION_HIDDEN) == 0) &&
-        ((Options[Index].Attributes & LOAD_OPTION_CATEGORY) == LOAD_OPTION_CATEGORY_BOOT) &&
-        ((Options[Index].Description == NULL) || (StrStr (Options[Index].Description, L"Shell") == NULL))) {
-      Pick = Index;
-    }
-  }
-  if (Pick == Count) {
-    SetStatus (COLOR_WARN, L"No boot option found.");
-    EfiBootManagerFreeLoadOptions (Options, Count);
-    return;
-  }
-  ClearForText ();
-  // The logo again while the loader works; it goes away on its own under Windows.
-  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
-    Splash = NULL;
-  } else {
-    Splash->Show ();
-  }
-  EfiBootManagerBoot (&Options[Pick]);
-  if (Splash != NULL) {
-    Splash->Release (FALSE);
-  }
-  SetStatus (COLOR_WARN, L"%s: %r", Options[Pick].Description != NULL ? Options[Pick].Description : L"Boot",
-             Options[Pick].Status);
-  EfiBootManagerFreeLoadOptions (Options, Count);
+  return L"microSD";                  // the only other drive with a driver (SdMmcDxe)
 }
 
 STATIC
 VOID
-OpenSettings (
+SizeText (
+  IN  EFI_BLOCK_IO_MEDIA  *Media,
+  OUT CHAR16              *Text
+  )
+{
+  UINT64  Tenths = (Media->LastBlock + 1) * Media->BlockSize / (SIZE_1GB / 10);
+
+  UnicodeSPrint (Text, MENU_TEXT * sizeof (CHAR16), L"%lu.%lu GB", Tenths / 10, Tenths % 10);
+}
+
+// Whole drives with a medium, for the Storage lines.
+STATIC
+VOID
+ReadDrives (
+  VOID
+  )
+{
+  EFI_HANDLE             *Handles;
+  UINTN                  Count, Index, Usb = 0;
+  EFI_BLOCK_IO_PROTOCOL  *Bio;
+  CONST CHAR16           *Kind;
+  CHAR16                 First[MENU_TEXT];
+
+  StrCpyS (mView.Sd, MENU_TEXT, L"Not found");
+  StrCpyS (mView.Usb, MENU_TEXT, L"None");
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles))) {
+    return;
+  }
+  for (Index = 0; Index < Count; Index++) {
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&Bio)) ||
+        Bio->Media->LogicalPartition || !Bio->Media->MediaPresent) {
+      continue;
+    }
+    Kind = DriveKind (DevicePathFromHandle (Handles[Index]));
+    if (StrCmp (Kind, L"microSD") == 0) {
+      SizeText (Bio->Media, mView.Sd);
+    } else if (StrCmp (Kind, L"USB") == 0) {
+      if (Usb++ == 0) {
+        SizeText (Bio->Media, First);
+      }
+    }
+  }
+  FreePool (Handles);
+  if (Usb == 1) {
+    StrCpyS (mView.Usb, MENU_TEXT, First);
+  } else if (Usb > 1) {
+    UnicodeSPrint (mView.Usb, sizeof (mView.Usb), L"%u drives", (UINT32)Usb);
+  }
+}
+
+// Is \EFI\Microsoft\Boot\bootmgfw.efi on the drive (or partition) at Path?
+STATIC
+BOOLEAN
+HasWindows (
+  IN EFI_DEVICE_PATH_PROTOCOL  *Path
+  )
+{
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count, Index, Size = GetDevicePathSize (Path) - END_DEVICE_PATH_LENGTH;
+  EFI_DEVICE_PATH_PROTOCOL         *Dp;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root, *File;
+  BOOLEAN                          Found = FALSE;
+
+  if ((Size == 0) ||
+      EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
+    return FALSE;
+  }
+  for (Index = 0; Index < Count && !Found; Index++) {
+    Dp = DevicePathFromHandle (Handles[Index]);
+    if ((Dp == NULL) || (GetDevicePathSize (Dp) < Size) || (CompareMem (Dp, Path, Size) != 0) ||
+        EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
+        EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+      continue;
+    }
+    if (!EFI_ERROR (Root->Open (Root, &File, L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi", EFI_FILE_MODE_READ, 0))) {
+      Found = TRUE;
+      File->Close (File);
+    }
+    Root->Close (Root);
+  }
+  FreePool (Handles);
+  return Found;
+}
+
+STATIC
+BOOLEAN
+IsShell (
+  IN EFI_BOOT_MANAGER_LOAD_OPTION  *Option
+  )
+{
+  return (Option->Description != NULL) && (StrStr (Option->Description, L"Shell") != NULL);
+}
+
+// The boot options in their order, without the hidden ones and the applications.
+STATIC
+VOID
+ReadBootOptions (
+  VOID
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
+  UINTN                         Count, Index, K, First = MENU_MAX_BOOT;
+  CONST CHAR16                  *Kind;
+
+  // USB drives came up after the boot manager made its list.
+  EfiBootManagerRefreshAllBootOption ();
+
+  mView.BootCount = 0;
+  mWindows        = MENU_MAX_BOOT;
+  Options         = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  for (Index = 0; Index < Count && mView.BootCount < MENU_MAX_BOOT; Index++) {
+    if (((Options[Index].Attributes & LOAD_OPTION_ACTIVE) == 0) ||
+        ((Options[Index].Attributes & LOAD_OPTION_HIDDEN) != 0) ||
+        ((Options[Index].Attributes & LOAD_OPTION_CATEGORY) != LOAD_OPTION_CATEGORY_BOOT)) {
+      continue;
+    }
+    K              = mView.BootCount++;
+    mBootNumber[K] = (UINT16)Options[Index].OptionNumber;
+    Kind           = DriveKind (Options[Index].FilePath);
+    UnicodeSPrint (mView.BootTitle[K], sizeof (mView.BootTitle[K]), L"%s",
+                   (Options[Index].Description != NULL) ? Options[Index].Description : L"(no name)");
+    if (StrCmp (Kind, L"microSD") == 0) {
+      UnicodeSPrint (mView.BootSub[K], sizeof (mView.BootSub[K]), L"microSD, %s", mView.Sd);
+    } else {
+      StrCpyS (mView.BootSub[K], MENU_TEXT, Kind);
+    }
+    if (IsShell (&Options[Index])) {
+      continue;
+    }
+    if (First == MENU_MAX_BOOT) {
+      First = K;
+    }
+    if (HasWindows (Options[Index].FilePath) || (StrStr (mView.BootTitle[K], L"Windows Boot Manager") != NULL)) {
+      StrCpyS (mView.BootTitle[K], MENU_TEXT, L"Windows");
+      if (mWindows == MENU_MAX_BOOT) {
+        mWindows = K;
+      }
+    }
+  }
+  if (mWindows == MENU_MAX_BOOT) {
+    mWindows = First;
+  }
+  EfiBootManagerFreeLoadOptions (Options, Count);
+}
+
+// Index: in the list of ReadBootOptions.
+STATIC
+VOID
+BootOption (
+  IN UINTN  Index
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  Option;
+  CHAR16                        Name[9];
+  SWITCH_SPLASH_PROTOCOL        *Splash = NULL;
+
+  if (Index >= mView.BootCount) {
+    SetStatus (COLOR_WARN, L"Nothing to start was found.");
+    return;
+  }
+  UnicodeSPrint (Name, sizeof (Name), L"Boot%04x", mBootNumber[Index]);
+  if (EFI_ERROR (EfiBootManagerVariableToLoadOption (Name, &Option))) {
+    SetStatus (COLOR_WARN, L"%s is gone.", Name);
+    return;
+  }
+  ClearForText ();
+  // The logo again while the loader works; it goes away on its own under Windows.
+  if (!IsShell (&Option) &&
+      !EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
+    Splash->Show ();
+  }
+  EfiBootManagerBoot (&Option);
+  if (Splash != NULL) {
+    Splash->Release (FALSE);
+  }
+  if (EFI_ERROR (Option.Status)) {
+    SetStatus (COLOR_WARN, L"%s: %r", mView.BootTitle[Index], Option.Status);
+  }
+  EfiBootManagerFreeLoadOption (&Option);
+}
+
+STATIC
+VOID
+OpenShell (
+  VOID
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < mView.BootCount; Index++) {
+    if (StrStr (mView.BootTitle[Index], L"Shell") != NULL) {
+      BootOption (Index);
+      return;
+    }
+  }
+  SetStatus (COLOR_WARN, L"The UEFI Shell was not found.");
+}
+
+STATIC
+VOID
+OpenBootManager (
   VOID
   )
 {
   EFI_BOOT_MANAGER_LOAD_OPTION  Menu;
 
   if (EFI_ERROR (EfiBootManagerGetBootManagerMenu (&Menu))) {
-    SetStatus (COLOR_WARN, L"UEFI settings (UiApp) not found.");
+    SetStatus (COLOR_WARN, L"The Boot Manager (UiApp) was not found.");
     return;
   }
   ClearForText ();
   EfiBootManagerBoot (&Menu);
   EfiBootManagerFreeLoadOption (&Menu);
-  mStatus[0] = L'\0';
 }
 
 // \bootloader\update.bin from any FAT volume (hekate keeps a copy of itself there).
@@ -435,29 +617,56 @@ PowerOff (
 
 STATIC
 VOID
-Rotate (
-  VOID
+SetRotation (
+  IN UINT8  Rotation
   )
 {
-  mRotation ^= 1;
+  mRotation = Rotation;
   gRT->SetVariable (L"SwitchMenuRotation", &mMenuVarGuid,
                     EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS, sizeof (mRotation), &mRotation);
 }
 
 STATIC
 VOID
+SetMode (
+  IN BOOLEAN  Advanced
+  )
+{
+  mView.Advanced = Advanced;
+  mView.Tab      = TabMain;
+  mView.Focus    = Advanced ? (UINTN)ActTab0 : (UINTN)ActStartWindows;
+}
+
+STATIC
+VOID
 Activate (
-  IN UINTN  Index
+  IN UINTN  Action
   )
 {
   mStatus[0] = L'\0';
-  switch (Index) {
-    case ActBootWindows: BootWindows ();    break;
-    case ActHekate:      ReturnToHekate (); break;
-    case ActSettings:    OpenSettings ();   break;
-    case ActPowerOff:    PowerOff ();       break;
-    case ActRotate:      Rotate ();         break;
+  if ((Action >= ActBoot0) && (Action < ActBoot0 + MENU_MAX_BOOT)) {
+    BootOption (Action - ActBoot0);
+  } else if ((Action >= ActTab0) && (Action < ActTab0 + TabCount)) {
+    mView.Tab = Action - ActTab0;
+    return;
   }
+  switch (Action) {
+    case ActStartWindows: BootOption (mWindows);                       break;
+    case ActHekate:       ReturnToHekate ();                           break;
+    case ActPowerOff:     PowerOff ();                                 break;
+    case ActBootManager:  OpenBootManager ();                          break;
+    case ActShell:        OpenShell ();                                break;
+    case ActMode:         SetMode (!mView.Advanced);                   return;
+    case ActRotate:       SetRotation (mRotation ^ 1);                 break;
+    case ActRotate0:      SetRotation (0);                             break;
+    case ActRotate180:    SetRotation (1);                             break;
+    case ActBright:       SetBrightness ((mView.Brightness + 1) % 3);  break;
+    case ActBrightLow:    SetBrightness (0);                           break;
+    case ActBrightMid:    SetBrightness (1);                           break;
+    case ActBrightHigh:   SetBrightness (2);                           break;
+  }
+  mView.Rotation   = mRotation;
+  mView.Brightness = GetBrightness ();
 }
 
 // ---------------------------------------------------------------- input
@@ -489,43 +698,83 @@ FindTouch (
   }
 }
 
-// Returns TRUE when the picture needs redrawing.
+// Returns TRUE when the picture needs redrawing. Released: the action that was
+// touched, or ActNone.
 STATIC
 BOOLEAN
 PollTouch (
-  OUT INTN  *Released
+  OUT UINTN  *Released
   )
 {
   EFI_ABSOLUTE_POINTER_STATE  State;
   BOOLEAN                     Down;
   INTN                        Lx, Ly;
+  UINTN                       Was = mView.Pressed;
 
-  *Released = -1;
+  *Released = ActNone;
   if ((mTouch == NULL) || EFI_ERROR (mTouch->GetState (mTouch, &State))) {
     return FALSE;
   }
   Down = (State.ActiveButtons & EFI_ABSP_TouchActive) != 0;
   FbToLandscape ((UINTN)State.CurrentX, (UINTN)State.CurrentY, &Lx, &Ly);
-  mView.TouchX = Lx;
-  mView.TouchY = Ly;
   if (Down) {
-    if (!mView.Touching) {
+    if (!mTouching) {
       mView.Pressed = MenuHitTest (Lx, Ly);
-      if ((mView.Pressed >= 0) && (mView.Pressed < ActRotate)) {
-        mView.Focus = (UINTN)mView.Pressed;
+      if (mView.Pressed != ActNone) {
+        mView.Focus = mView.Pressed;
       }
-    } else if ((mView.Pressed >= 0) && (MenuHitTest (Lx, Ly) != mView.Pressed)) {
-      mView.Pressed = -1;      // slid off the button: cancel
+    } else if ((mView.Pressed != ActNone) && (MenuHitTest (Lx, Ly) != mView.Pressed)) {
+      mView.Pressed = ActNone;        // slid off the item: cancel
     }
-  } else if (mView.Touching) {
-    *Released     = (MenuHitTest (Lx, Ly) == mView.Pressed) ? mView.Pressed : -1;
-    mView.Pressed = -1;
+  } else if (mTouching) {
+    *Released     = (MenuHitTest (Lx, Ly) == mView.Pressed) ? mView.Pressed : (UINTN)ActNone;
+    mView.Pressed = ActNone;
   }
-  mView.Touching = Down;
-  return TRUE;
+  mTouching = Down;
+  return mView.Pressed != Was;
+}
+
+// The keys go through the items of the last picture.
+STATIC
+VOID
+MoveFocus (
+  IN BOOLEAN  Forward
+  )
+{
+  UINTN  Index;
+
+  if (gMenuItemCount == 0) {
+    return;
+  }
+  for (Index = 0; Index < gMenuItemCount && gMenuItems[Index].Action != mView.Focus; Index++) {
+  }
+  Index       = Forward ? (Index + 1) % gMenuItemCount : (Index + gMenuItemCount - 1) % gMenuItemCount;
+  mView.Focus = gMenuItems[Index].Action;
+}
+
+// What the bring-up of the devices found (Drivers/UsbPowerAuditDxe).
+STATIC
+VOID
+ReadConnections (
+  VOID
+  )
+{
+  SWITCH_BRING_UP_PROTOCOL  *BringUp;
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchBringUpProtocolGuid, NULL, (VOID **)&BringUp))) {
+    return;
+  }
+  mView.Connection[ConTv]        = BringUp->TvOn ? L"On" : L"Off";
+  mView.Connection[ConAudio]     = BringUp->AudioFound ? L"Ready" : L"Not found";
+  mView.Connection[ConWifi]      = BringUp->WifiFound ? L"Ready" : L"Not found";
+  mView.Connection[ConBluetooth] = BringUp->BluetoothFound ? L"Ready" : L"Not found";
 }
 
 // ---------------------------------------------------------------- main
+
+#define TICK_100NS      200000        // 20 ms
+#define TICKS_SENSORS   100           // 2 s
+#define TICKS_PROBE     25            // 0.5 s
 
 EFI_STATUS
 EFIAPI
@@ -537,9 +786,8 @@ SwitchMenuMain (
   EFI_STATUS     Status;
   EFI_EVENT      Timer, Events[2];
   EFI_INPUT_KEY  Key;
-  UINTN          Index, Size, Ticks = 0;
-  BOOLEAN        Dirty = TRUE;
-  INTN           Released;
+  UINTN          Index, Size, Released, Ticks = 0;
+  BOOLEAN        Dirty = TRUE, Leave = FALSE;
 
   Status = gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&mGop);
   if (EFI_ERROR (Status)) {
@@ -563,31 +811,41 @@ SwitchMenuMain (
   if (mBackground != NULL) {
     MenuRenderBackground (mBackground);
   }
-  mView.Pressed   = -1;
-  mView.TouchX    = -1;
-  mView.TouchY    = -1;
-  mView.ShowTouch = FALSE;    // R423: the touch marker was for checking the mapping (R421H/R422H)
-#ifdef SWITCH_BOOT_CHAIN_HEKATE
-  mView.Version = L"R422H  -  UEFI  -  hekate chain";
-#else
-  mView.Version = L"R422  -  UEFI  -  coreboot chain";
-#endif
 
   Size = sizeof (mRotation);
   if (EFI_ERROR (gRT->GetVariable (L"SwitchMenuRotation", &mMenuVarGuid, NULL, &Size, &mRotation)) || (mRotation > 1)) {
     mRotation = 0;
   }
 
+#ifdef __SWOA_UEFI_VERSION__
+  UnicodeSPrint (mView.Version, sizeof (mView.Version), L"%a", __SWOA_UEFI_VERSION__);
+#else
+  StrCpyS (mView.Version, MENU_TEXT, L"Test");
+#endif
+#ifdef SWITCH_BOOT_CHAIN_HEKATE
+  mView.Chain = L"Started by hekate";
+#else
+  mView.Chain = L"Started by coreboot";
+#endif
+  SetMode (FALSE);
+  mView.Rotation   = mRotation;
+  mView.Brightness = GetBrightness ();
+  SensorsInit ();
+  SensorsRead (&mView);
+  ReadConnections ();
+  ReadDrives ();
+  ReadBootOptions ();
+
   FindTouch ();
   gST->ConIn->Reset (gST->ConIn, FALSE);
   gST->ConOut->EnableCursor (gST->ConOut, FALSE);
 
   gBS->CreateEvent (EVT_TIMER, 0, NULL, NULL, &Timer);
-  gBS->SetTimer (Timer, TimerPeriodic, 200000);   // 20 ms
+  gBS->SetTimer (Timer, TimerPeriodic, TICK_100NS);
   Events[0] = gST->ConIn->WaitForKey;
   Events[1] = Timer;
 
-  for (;;) {
+  while (!Leave) {
     if (Dirty) {
       Render ();
       Dirty = FALSE;
@@ -595,43 +853,56 @@ SwitchMenuMain (
     gBS->WaitForEvent (2, Events, &Index);
 
     if (Index == 0) {
-      while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+      while (!Leave && !EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
         if ((Key.ScanCode == SCAN_UP) || (Key.ScanCode == SCAN_LEFT)) {
-          mView.Focus = (mView.Focus + ActRotate - 1) % ActRotate;
-        } else if ((Key.ScanCode == SCAN_DOWN) || (Key.ScanCode == SCAN_RIGHT)) {
-          mView.Focus = (mView.Focus + 1) % ActRotate;
+          MoveFocus (FALSE);
+        } else if ((Key.ScanCode == SCAN_DOWN) || (Key.ScanCode == SCAN_RIGHT) || (Key.UnicodeChar == CHAR_TAB)) {
+          MoveFocus (TRUE);
         } else if ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) || (Key.UnicodeChar == L' ')) {
           Activate (mView.Focus);
+          Render ();                  // the items of the new page, for the next key
         } else if (Key.ScanCode == SCAN_ESC) {
-          // Leave the menu: BDS goes on with the normal boot order.
-          ClearForText ();
-          gBS->CloseEvent (Timer);
-          FreePool (mFb);
-          FreePool (mCanvas);
-          if (mBackground != NULL) {
-            FreePool (mBackground);
+          if (mView.Advanced) {
+            SetMode (FALSE);
+            Render ();
+          } else {
+            Leave = TRUE;
           }
-          return EFI_SUCCESS;
         }
         Dirty = TRUE;
       }
       continue;
     }
 
-    // 20 ms tick: touch, and every 0.5 s whether someone drew over the menu.
-    if (mTouch == NULL && (Ticks % 50) == 0) {
+    // 20 ms tick: touch, the values, and whether someone drew over the screen.
+    Ticks++;
+    if ((mTouch == NULL) && ((Ticks % 50) == 0)) {
       FindTouch ();
       Dirty |= (mTouch != NULL);
     }
     if (PollTouch (&Released)) {
       Dirty = TRUE;
-      if (Released >= 0) {
+      if (Released != ActNone) {
         Render ();
-        Activate ((UINTN)Released);
+        Activate (Released);
       }
     }
-    if ((++Ticks % 25) == 0 && !Dirty && Overwritten ()) {
+    if (!mTouching && ((Ticks % TICKS_SENSORS) == 0)) {
+      SensorsRead (&mView);
+      Dirty = TRUE;
+    }
+    if (!Dirty && ((Ticks % TICKS_PROBE) == 0) && Overwritten ()) {
       Dirty = TRUE;
     }
   }
+
+  // BDS goes on with the normal boot order.
+  ClearForText ();
+  gBS->CloseEvent (Timer);
+  FreePool (mFb);
+  FreePool (mCanvas);
+  if (mBackground != NULL) {
+    FreePool (mBackground);
+  }
+  return EFI_SUCCESS;
 }

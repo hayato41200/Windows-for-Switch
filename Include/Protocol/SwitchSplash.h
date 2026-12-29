@@ -18,6 +18,9 @@ typedef struct {
   BOOLEAN (EFIAPI *Release)(IN BOOLEAN ShowLog);
   // Progress bar, 0..100.
   VOID    (EFIAPI *SetProgress)(IN UINTN Percent);
+  // TRUE once if VOL+ was pressed while the logo was shown. For SidebandButtonDxe,
+  // whose timer does not run during the bring-up (it holds TPL_CALLBACK).
+  BOOLEAN (EFIAPI *MenuRequested)(VOID);
 } SWITCH_SPLASH_PROTOCOL;
 
 extern EFI_GUID gSwitchSplashProtocolGuid;

@@ -1,52 +1,39 @@
 /** @file
-  SwitchMenuApp drawing: background, glass cards, glow, anti-aliased text and
-  icons on a 1280 x 720 canvas. Integer arithmetic only (no FPU in the firmware).
+  SwitchMenuApp drawing: bars, panels, graph, gauge and anti-aliased text on a
+  1280 x 720 canvas. Integer arithmetic only (no FPU in the firmware).
 **/
 
 #include "Draw.h"
 #include "Assets.h"
 
-// ---------------------------------------------------------------- layout
-
-CONST MENU_RECT  gMenuButtons[ActCount] = {
-  {   68, 172, 556, 180 },   // Boot Windows
-  {  656, 172, 556, 180 },   // Return to hekate
-  {   68, 380, 556, 180 },   // UEFI settings
-  {  656, 380, 556, 180 },   // Power off
-  { 1066,  40, 158,  58 },   // Rotate
-};
-
-typedef struct {
-  CONST CHAR16     *Title;
-  CONST CHAR16     *Sub;
-  CONST MENU_ICON  *Icon;
-} CARD_TEXT;
-
-STATIC CONST CARD_TEXT  mCards[4] = {
-  { L"Boot Windows",     L"Windows Boot Manager",      &mIconWindows },
-  { L"Return to hekate", L"Reboot to the hekate menu", &mIconPeak    },
-  { L"UEFI settings",    L"Boot Manager and setup",    &mIconChip    },
-  { L"Power off",        L"Turn the Switch off",       &mIconPower   },
-};
-
-#define CARD_RADIUS   24
-#define PILL_RADIUS   29
-
-#define C_TEXT        0xFFFFFF
-#define C_SUB         0xB8C6DE
-#define C_SUB_FOCUS   0xDCE8FF
-#define C_CARD        0x14223F
-#define C_CARD_EDGE   0x6F8FC4
-#define C_FOCUS_TOP   0x2F7DFF
-#define C_FOCUS_BOT   0x0D4AD6
-#define C_PRESS_TOP   0x58A0FF
-#define C_PRESS_BOT   0x2466F0
-#define C_FOCUS_EDGE  0x8FD0FF
-#define C_GLOW        0x2E8BFF
+#define C_BODY        0x05080E
+#define C_TEXT        0xE9F0FB
+#define C_DIM         0x8C9AB1
+#define C_SOFT        0xB8C6DE
+#define C_HEAD        0x55B4FF
+#define C_LINE        0x22314A
+#define C_ACCENT      0x2F8CF0
+#define C_BOX         0x0A101B
+#define C_BOX_EDGE    0x7F93B3
+#define C_CARD        0x0A111D
+#define C_CARD_EDGE   0x33486A
+#define C_SELECT      0x1F6FD1
+#define C_ROW_FOCUS   0x154A93
+#define C_CARD_FOCUS  0x0D2447
+#define C_PRESS       0x3F95F5
+#define C_GOOD        0x7CDC9A
 #define C_WARN        0xFFC857
-#define C_MARK        0xFF4D6D
+#define C_TRACK       0x1C2A40
 
-STATIC UINT32  *mCanvas;
+#define TOP_H     94        // and a 2 pixel line below
+#define BOT_Y     656
+#define SIDE_X    920       // right column
+
+MENU_ITEM  gMenuItems[MENU_MAX_ITEMS];
+UINTN      gMenuItemCount;
+
+STATIC UINT32     *mCanvas;
+STATIC MENU_VIEW  *mView;
 
 // ---------------------------------------------------------------- pixels
 
@@ -116,137 +103,43 @@ ISqrt (
   return R;
 }
 
-// Coverage (0..16) of pixel (Px, Py) by a rounded rectangle.
-STATIC
-UINT32
-Coverage (
-  INTN  Px,
-  INTN  Py,
-  INTN  X,
-  INTN  Y,
-  INTN  W,
-  INTN  H,
-  INTN  R
-  )
-{
-  INTN  Cx = Px * 16 + 8, Cy = Py * 16 + 8;
-  INTN  L = X * 16, T = Y * 16, Rt = (X + W) * 16, Bt = (Y + H) * 16, R16 = R * 16;
-  INTN  Dx, Dy, D;
-
-  if ((Cx < L) || (Cx >= Rt) || (Cy < T) || (Cy >= Bt)) {
-    return 0;
-  }
-  Dx = 0;
-  Dy = 0;
-  if (Cx < L + R16) {
-    Dx = L + R16 - Cx;
-  } else if (Cx > Rt - R16) {
-    Dx = Cx - (Rt - R16);
-  }
-  if (Cy < T + R16) {
-    Dy = T + R16 - Cy;
-  } else if (Cy > Bt - R16) {
-    Dy = Cy - (Bt - R16);
-  }
-  if ((Dx == 0) || (Dy == 0)) {
-    return 16;
-  }
-  D = (INTN)ISqrt ((UINT32)(Dx * Dx + Dy * Dy));
-  D = R16 - D + 8;
-  return (D <= 0) ? 0 : (D >= 16 ? 16 : (UINT32)D);
-}
-
-// Fill a rounded rectangle, colour from Top to Bottom (vertical gradient).
 STATIC
 VOID
-FillRound (
+Fill (
   INTN    X,
   INTN    Y,
   INTN    W,
   INTN    H,
-  INTN    R,
-  UINT32  Top,
-  UINT32  Bottom,
-  UINT32  Alpha
+  UINT32  Color
   )
 {
-  INTN    Px, Py;
-  UINT32  Cov, Color;
+  INTN  Px, Py;
 
-  for (Py = Y; Py < Y + H; Py++) {
-    Color = (Top == Bottom) ? Top : Mix (Top, Bottom, (UINT32)(Py - Y), (UINT32)H);
-    for (Px = X; Px < X + W; Px++) {
-      Cov = Coverage (Px, Py, X, Y, W, H, R);
-      if (Cov != 0) {
-        Blend (Px, Py, Color, Alpha * Cov / 16);
-      }
+  for (Py = (Y < 0) ? 0 : Y; (Py < Y + H) && (Py < LH); Py++) {
+    for (Px = (X < 0) ? 0 : X; (Px < X + W) && (Px < LW); Px++) {
+      mCanvas[Py * LW + Px] = Color;
     }
   }
 }
 
-// A ring: the rounded rectangle minus the same one inset by T.
 STATIC
 VOID
-StrokeRound (
+Frame (
   INTN    X,
   INTN    Y,
   INTN    W,
   INTN    H,
-  INTN    R,
   INTN    T,
-  UINT32  Color,
-  UINT32  Alpha
+  UINT32  Color
   )
 {
-  INTN    Px, Py, Ri;
-  UINT32  Outer, Inner;
-
-  INTN    M = (R > T) ? R : T;
-
-  Ri = (R > T) ? R - T : 0;
-  for (Py = Y; Py < Y + H; Py++) {
-    for (Px = X; Px < X + W; Px++) {
-      // Rows between the corners: only the left and right bands.
-      if ((Py >= Y + M) && (Py < Y + H - M) && (Px == X + M) && (X + W - M > Px)) {
-        Px = X + W - M - 1;
-        continue;
-      }
-      // Inside the straight middle part nothing of the ring is there.
-      if ((Px >= X + R) && (Px < X + W - R) && (Py >= Y + T) && (Py < Y + H - T)) {
-        continue;
-      }
-      if ((Py >= Y + R) && (Py < Y + H - R) && (Px >= X + T) && (Px < X + W - T)) {
-        continue;
-      }
-      Outer = Coverage (Px, Py, X, Y, W, H, R);
-      Inner = Coverage (Px, Py, X + T, Y + T, W - 2 * T, H - 2 * T, Ri);
-      if (Outer > Inner) {
-        Blend (Px, Py, Color, Alpha * (Outer - Inner) / 16);
-      }
-    }
-  }
+  Fill (X, Y, W, T, Color);
+  Fill (X, Y + H - T, W, T, Color);
+  Fill (X, Y, T, H, Color);
+  Fill (X + W - T, Y, T, H, Color);
 }
 
-STATIC
-VOID
-Glow (
-  CONST MENU_RECT  *B,
-  INTN             R,
-  INTN             Size,
-  UINT32           Color,
-  UINT32           Strength
-  )
-{
-  INTN    K;
-  UINT32  A;
-
-  for (K = Size; K >= 1; K--) {
-    A = Strength * (UINT32)(Size - K + 1) * (UINT32)(Size - K + 1) / (UINT32)(Size * Size);
-    StrokeRound (B->X - K, B->Y - K, B->W + 2 * K, B->H + 2 * K, R + K, 1, Color, A);
-  }
-}
-
-// ---------------------------------------------------------------- text, icons
+// ---------------------------------------------------------------- text
 
 STATIC
 UINT32
@@ -263,6 +156,18 @@ Nibble (
 }
 
 STATIC
+UINTN
+GlyphIndex (
+  CHAR16  Ch
+  )
+{
+  if ((Ch >= 0x20) && (Ch < 0x7F)) {
+    return Ch - 0x20;
+  }
+  return (Ch == 0xB0) ? 0x5F : (UINTN)(L'?' - 0x20);
+}
+
+STATIC
 INTN
 TextWidth (
   CONST MENU_FONT  *Font,
@@ -272,32 +177,33 @@ TextWidth (
   INTN  W = 0;
 
   for (; *Text != 0; Text++) {
-    if ((*Text >= 0x20) && (*Text < 0x7F)) {
-      W += Font->Glyphs[*Text - 0x20].Advance;
-    }
+    W += Font->Glyphs[GlyphIndex (*Text)].Advance;
   }
   return W;
 }
 
-// Y is the top of the line (the ascender).
+// Y is the top of the line. Text wider than MaxW ends in "..". Returns the end.
 STATIC
-VOID
-DrawText (
+INTN
+TextFit (
   CONST MENU_FONT  *Font,
   INTN             X,
   INTN             Y,
+  INTN             MaxW,
   UINT32           Color,
   CONST CHAR16     *Text
   )
 {
   CONST MENU_GLYPH  *G;
   UINT32            Gx, Gy, Stride, A;
+  INTN              End = X + MaxW, Dots = 2 * Font->Glyphs[GlyphIndex (L'.')].Advance;
+  BOOLEAN           Cut = (TextWidth (Font, Text) > MaxW);
 
   for (; *Text != 0; Text++) {
-    if ((*Text < 0x20) || (*Text >= 0x7F)) {
-      continue;
+    G = &Font->Glyphs[GlyphIndex (*Text)];
+    if (Cut && (X + G->Advance + Dots > End)) {
+      return TextFit (Font, X, Y, Dots, Color, L"..");
     }
-    G      = &Font->Glyphs[*Text - 0x20];
     Stride = (G->W + 1) / 2;
     for (Gy = 0; Gy < G->H; Gy++) {
       for (Gx = 0; Gx < G->W; Gx++) {
@@ -309,296 +215,687 @@ DrawText (
     }
     X += G->Advance;
   }
+  return X;
 }
 
 STATIC
-VOID
-DrawIcon (
-  CONST MENU_ICON  *Icon,
+INTN
+Text (
+  CONST MENU_FONT  *Font,
   INTN             X,
   INTN             Y,
   UINT32           Color,
-  UINT32           Alpha
+  CONST CHAR16     *Str
   )
 {
-  UINT32  Ix, Iy, Stride = (Icon->Size + 1) / 2, A;
-
-  for (Iy = 0; Iy < Icon->Size; Iy++) {
-    for (Ix = 0; Ix < Icon->Size; Ix++) {
-      A = Nibble (Icon->Bits, Stride, Ix, Iy);
-      if (A != 0) {
-        Blend (X + (INTN)Ix, Y + (INTN)Iy, Color, A * 17 * Alpha / 255);
-      }
-    }
-  }
-}
-
-// ---------------------------------------------------------------- background
-
-// Bilinear 8x upscale of the 160 x 90 picture, with a 4 x 4 ordered dither so
-// the dark gradients do not band.
-STATIC
-VOID
-DrawBackground (
-  VOID
-  )
-{
-  STATIC CONST UINT8  Bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
-  INTN                X, Y, Sx, Sy, X0, Y0, X1, Y1, Fx, Fy, C;
-  UINT32              Out, Ch, V, D;
-  CONST UINT8         *P00, *P01, *P10, *P11;
-
-  for (Y = 0; Y < LH; Y++) {
-    Sy = (Y * MENU_BG_H * 256) / LH - 128;
-    if (Sy < 0) {
-      Sy = 0;
-    }
-    Y0 = Sy >> 8;
-    Fy = Sy & 0xFF;
-    Y1 = (Y0 + 1 < MENU_BG_H) ? Y0 + 1 : Y0;
-    for (X = 0; X < LW; X++) {
-      Sx = (X * MENU_BG_W * 256) / LW - 128;
-      if (Sx < 0) {
-        Sx = 0;
-      }
-      X0  = Sx >> 8;
-      Fx  = Sx & 0xFF;
-      X1  = (X0 + 1 < MENU_BG_W) ? X0 + 1 : X0;
-      P00 = &mBackground[(Y0 * MENU_BG_W + X0) * 3];
-      P01 = &mBackground[(Y0 * MENU_BG_W + X1) * 3];
-      P10 = &mBackground[(Y1 * MENU_BG_W + X0) * 3];
-      P11 = &mBackground[(Y1 * MENU_BG_W + X1) * 3];
-      D   = Bayer[Y & 3][X & 3];
-      Out = 0;
-      for (C = 0; C < 3; C++) {
-        V = (UINT32)(P00[C] * (256 - Fx) * (256 - Fy) + P01[C] * Fx * (256 - Fy) +
-                     P10[C] * (256 - Fx) * Fy + P11[C] * Fx * Fy);   // value << 16
-        Ch = (V + (D << 12)) >> 16;
-        Out = (Out << 8) | ((Ch > 255) ? 255 : Ch);
-      }
-      mCanvas[Y * LW + X] = Out;
-    }
-  }
-}
-
-// Light ribbons over the base (Assets.h: per column centre, half width, level;
-// a profile across the ribbon with a bright upper rim), added to the pixels.
-STATIC
-VOID
-DrawRibbons (
-  VOID
-  )
-{
-  UINTN              K;
-  INTN               X, Y, Cy, Hw, T, Y0, Y1;
-  UINT32             Level, V, C, P, R, G, B;
-  CONST MENU_RIBBON  *Rb;
-
-  for (K = 0; K < sizeof (mRibbons) / sizeof (mRibbons[0]); K++) {
-    Rb = &mRibbons[K];
-    for (X = 0; X < LW; X++) {
-      Level = Rb->Level[X];
-      if (Level == 0) {
-        continue;
-      }
-      Cy = Rb->Cy[X];
-      Hw = Rb->Hw[X];
-      Y0 = Cy - 2 * Hw;
-      Y1 = Cy + 2 * Hw;
-      if (Y0 < 0) {
-        Y0 = 0;
-      }
-      if (Y1 > LH - 1) {
-        Y1 = LH - 1;
-      }
-      for (Y = Y0; Y <= Y1; Y++) {
-        T = (Y - Cy) * 32 / Hw + 64;
-        if ((T < 0) || (T > 127)) {
-          continue;
-        }
-        V = mRibbonProfile[T] * Level / 255;        // 0..255
-        C = Rb->Color;
-        P = mCanvas[Y * LW + X];
-        R = ((P >> 16) & 0xFF) + ((C >> 16) & 0xFF) * V / 255;
-        G = ((P >> 8) & 0xFF) + ((C >> 8) & 0xFF) * V / 255;
-        B = (P & 0xFF) + (C & 0xFF) * V / 255;
-        mCanvas[Y * LW + X] = ((R > 255 ? 255 : R) << 16) | ((G > 255 ? 255 : G) << 8) | (B > 255 ? 255 : B);
-      }
-    }
-  }
-}
-
-// ---------------------------------------------------------------- widgets
-
-STATIC
-VOID
-DrawCard (
-  UINTN            Index,
-  CONST MENU_VIEW  *View
-  )
-{
-  CONST MENU_RECT  *B = &gMenuButtons[Index];
-  CONST CARD_TEXT  *T = &mCards[Index];
-  BOOLEAN          Focus   = (Index == View->Focus);
-  BOOLEAN          Pressed = ((INTN)Index == View->Pressed);
-  INTN             Cy      = B->Y + B->H / 2;
-  INTN             TextX   = B->X + 168;
-
-  // Card body: dark glass, or the blue gradient when selected.
-  if (Pressed) {
-    Glow (B, CARD_RADIUS, 16, C_GLOW, 120);
-    FillRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, C_PRESS_TOP, C_PRESS_BOT, 245);
-    StrokeRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, 3, C_FOCUS_EDGE, 255);
-  } else if (Focus) {
-    Glow (B, CARD_RADIUS, 16, C_GLOW, 120);
-    FillRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, C_FOCUS_TOP, C_FOCUS_BOT, 235);
-    StrokeRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, 3, C_FOCUS_EDGE, 255);
-  } else {
-    FillRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, C_CARD, C_CARD, 175);
-    StrokeRound (B->X, B->Y, B->W, B->H, CARD_RADIUS, 2, C_CARD_EDGE, 90);
-  }
-  // A faint top highlight, as on glass.
-  StrokeRound (B->X + 2, B->Y + 2, B->W - 4, B->H - 4, CARD_RADIUS - 2, 1, 0xFFFFFF, Focus ? 60 : 25);
-
-  DrawIcon (T->Icon, B->X + 84 - T->Icon->Size / 2, Cy - T->Icon->Size / 2, 0xFFFFFF, 255);
-  DrawText (&mFontBig, TextX, Cy - 58, C_TEXT, T->Title);
-  DrawText (&mFontSmall, TextX, Cy + 12, Focus || Pressed ? C_SUB_FOCUS : C_SUB, T->Sub);
-  DrawIcon (&mIconChevron, B->X + B->W - 58, Cy - 16, 0xFFFFFF, Focus ? 255 : 200);
+  return TextFit (Font, X, Y, LW, Color, Str);
 }
 
 STATIC
 VOID
-DrawPill (
+TextRight (
+  CONST MENU_FONT  *Font,
+  INTN             Right,
+  INTN             Y,
+  UINT32           Color,
+  CONST CHAR16     *Str
+  )
+{
+  Text (Font, Right - TextWidth (Font, Str), Y, Color, Str);
+}
+
+STATIC
+VOID
+TextCenter (
+  CONST MENU_FONT  *Font,
   INTN             X,
   INTN             Y,
   INTN             W,
   INTN             H,
-  CONST MENU_ICON  *Icon,
-  CONST CHAR16     *Text,
-  BOOLEAN          Pressed
+  UINT32           Color,
+  CONST CHAR16     *Str
   )
 {
-  CONST MENU_FONT  *F = &mFontSmall;
-  INTN             Content, Cx;
-
-  FillRound (X, Y, W, H, H / 2, Pressed ? 0x2F6FE0 : 0x1A2848, Pressed ? 0x2F6FE0 : 0x1A2848, Pressed ? 240 : 170);
-  StrokeRound (X, Y, W, H, H / 2, 2, C_CARD_EDGE, 80);
-  Content = Icon->Size + 10 + TextWidth (F, Text);
-  Cx      = X + (W - Content) / 2;
-  DrawIcon (Icon, Cx, Y + (H - Icon->Size) / 2, 0xFFFFFF, 255);
-  DrawText (F, Cx + Icon->Size + 10, Y + (H - F->LineHeight) / 2, C_TEXT, Text);
+  Text (Font, X + (W - TextWidth (Font, Str)) / 2, Y + (H - Font->LineHeight) / 2, Color, Str);
 }
 
-// ---------------------------------------------------------------- picture
+// "Label: value" with a dim label.
+STATIC
+VOID
+Pair (
+  INTN          X,
+  INTN          Y,
+  INTN          MaxW,
+  CONST CHAR16  *Label,
+  CONST CHAR16  *Value
+  )
+{
+  INTN  End = Text (&mFontBody, X, Y, C_DIM, Label);
+
+  TextFit (&mFontBody, End + 6, Y, X + MaxW - End - 6, C_TEXT, Value);
+}
+
+// ---------------------------------------------------------------- items
+
+STATIC
+VOID
+Item (
+  INTN   X,
+  INTN   Y,
+  INTN   W,
+  INTN   H,
+  UINTN  Action
+  )
+{
+  MENU_ITEM  *I;
+
+  if (gMenuItemCount < MENU_MAX_ITEMS) {
+    I         = &gMenuItems[gMenuItemCount++];
+    I->Rect.X = X;
+    I->Rect.Y = Y;
+    I->Rect.W = W;
+    I->Rect.H = H;
+    I->Action = Action;
+  }
+}
+
+STATIC
+VOID
+Button (
+  INTN          X,
+  INTN          Y,
+  INTN          W,
+  INTN          H,
+  UINTN         Action,
+  CONST CHAR16  *Label,
+  BOOLEAN       Primary
+  )
+{
+  Item (X, Y, W, H, Action);
+  Fill (X, Y, W, H, (mView->Pressed == Action) ? C_PRESS : (Primary ? C_SELECT : C_BOX));
+  Frame (X, Y, W, H, 1, Primary ? C_HEAD : C_BOX_EDGE);
+  TextCenter (&mFontBody, X, Y, W, H, 0xFFFFFF, Label);
+}
+
+STATIC
+VOID
+Segment (
+  INTN          X,
+  INTN          Y,
+  INTN          W,
+  INTN          H,
+  UINTN         Action,
+  CONST CHAR16  *Label,
+  BOOLEAN       On
+  )
+{
+  Item (X, Y, W, H, Action);
+  Fill (X, Y, W, H, (mView->Pressed == Action) ? C_PRESS : (On ? C_SELECT : C_BOX));
+  Frame (X, Y, W, H, 1, C_BOX_EDGE);
+  TextCenter (&mFontBody, X, Y, W, H, On ? 0xFFFFFF : 0x9AA8BE, Label);
+}
+
+// The frame around the item the keys are on.
+STATIC
+VOID
+DrawFocus (
+  VOID
+  )
+{
+  UINTN            K;
+  CONST MENU_RECT  *R;
+
+  for (K = 0; K < gMenuItemCount; K++) {
+    if (gMenuItems[K].Action == mView->Focus) {
+      R = &gMenuItems[K].Rect;
+      Frame (R->X - 1, R->Y - 1, R->W + 2, R->H + 2, 3, 0xBFE2FF);
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- bars
+
+// The colour of the bars: four stops along a slanted axis, T = 0..1000.
+STATIC
+UINT32
+BarColor (
+  INTN  T
+  )
+{
+  if (T < 200) {
+    return 0x04070D;
+  }
+  if (T < 550) {
+    return Mix (0x04070D, 0x0A2A5C, (UINT32)(T - 200), 350);
+  }
+  if (T < 750) {
+    return Mix (0x0A2A5C, 0x06142C, (UINT32)(T - 550), 200);
+  }
+  return Mix (0x06142C, 0x0D3F86, (UINT32)((T > 1000 ? 1000 : T) - 750), 250);
+}
 
 VOID
 MenuRenderBackground (
   UINT32  *Buffer
   )
 {
+  STATIC CONST INTN  Rays[3] = { 790, 1040, 1262 };
+  INTN               X, Y, K, D, H, Yb;
+  UINT32             A;
+
   mCanvas = Buffer;
-  DrawBackground ();
-  DrawRibbons ();
+  Fill (0, 0, LW, LH, C_BODY);
+  for (Y = 0; Y < LH; Y++) {
+    if ((Y >= TOP_H) && (Y < BOT_Y + 2)) {
+      continue;
+    }
+    Yb = (Y < TOP_H) ? Y : Y - BOT_Y;
+    H  = (Y < TOP_H) ? TOP_H : LH - BOT_Y;
+    for (X = 0; X < LW; X++) {
+      Buffer[Y * LW + X] = BarColor ((X * 9 + Yb * 4) * 1000 / (LW * 9 + H * 4));
+      if (Y < TOP_H) {
+        // Three slanted rays (slope 5/8), brightest in the middle of the bar.
+        for (K = 0; K < 3; K++) {
+          D = (X - Rays[K]) * 5 + (Y - TOP_H / 2) * 8;     // about 9.4 per pixel
+          D = (D < 0) ? -D : D;
+          if (D < 20) {
+            A = (UINT32)(20 - D) * 8;
+            A = A * (UINT32)(TOP_H / 2 + 12 - ((Y > TOP_H / 2) ? Y - TOP_H / 2 : TOP_H / 2 - Y)) / (TOP_H / 2 + 12);
+            Blend (X, Y, 0x52AFFF, A);
+          }
+        }
+      }
+    }
+  }
+  Fill (0, TOP_H, LW, 2, C_ACCENT);
+  Fill (0, BOT_Y, LW, 2, C_ACCENT);
 }
+
+STATIC
+VOID
+Bars (
+  VOID
+  )
+{
+  CONST CHAR16  *Mode = mView->Advanced ? L"Easy Mode" : L"Advanced Mode";
+  INTN          W     = TextWidth (&mFontBody, Mode) + 52;
+
+  Text (&mFontHead, 28, 6, C_TEXT, mView->Advanced ? L"Switch UEFI Utility - Advanced Mode" : L"Switch UEFI Utility - Easy Mode");
+  W = Text (&mFontBig, 28, 38, C_TEXT, mView->Version) + 16;
+  Text (&mFontSmall, W, 41, C_SOFT, L"UEFI version");
+  Text (&mFontSmall, W, 62, C_SOFT, mView->Chain);
+
+  W = TextWidth (&mFontBody, Mode) + 52;
+  Item (LW - W, BOT_Y + 2, W, LH - BOT_Y - 2, ActMode);
+  if (mView->Pressed == ActMode) {
+    Fill (LW - W, BOT_Y + 2, W, LH - BOT_Y - 2, C_SELECT);
+  }
+  Fill (LW - W, BOT_Y + 17, 1, 32, 0x5F7FAE);
+  TextCenter (&mFontBody, LW - W, BOT_Y + 2, W, LH - BOT_Y - 2, C_TEXT, Mode);
+  if (mView->Status != NULL) {
+    TextFit (&mFontBody, 28, BOT_Y + 18, LW - W - 56, C_WARN, mView->Status);
+  }
+}
+
+// ---------------------------------------------------------------- instruments
+
+// Scale: 20 to 80 degrees C.
+STATIC
+VOID
+Graph (
+  INTN  X,
+  INTN  Y,
+  INTN  W,
+  INTN  H
+  )
+{
+  INTN  Px, Py, K, V, T, Last = -1, A, B;
+
+  Fill (X, Y, W, H, C_CARD);
+  for (K = 1; K < 4; K++) {
+    Fill (X, Y + H * K / 4, W, 1, 0x1A2740);
+    Fill (X + W * K / 4, Y, 1, H, 0x1A2740);
+  }
+  if (mView->GraphCount >= 2) {
+    // The newest sample is at the right edge.
+    for (Px = 0; Px < W; Px++) {
+      T = (Px * (MENU_GRAPH - 1) * 64) / (W - 1) - (INTN)(MENU_GRAPH - mView->GraphCount) * 64;
+      if (T < 0) {
+        continue;
+      }
+      K = T / 64;
+      T = T % 64;
+      V = (INTN)mView->Graph[K] * (64 - T);
+      V += (INTN)mView->Graph[(K + 1 < (INTN)mView->GraphCount) ? K + 1 : K] * T;
+      V  = (V - 20 * 64) * H / (60 * 64);
+      V  = Y + H - 1 - ((V < 1) ? 1 : ((V > H - 2) ? H - 2 : V));
+      for (Py = V; Py < Y + H; Py++) {
+        Blend (X + Px, Py, C_SELECT, 90);
+      }
+      A = (Last < 0) ? V : ((Last < V) ? Last : V);
+      B = (Last < 0) ? V : ((Last > V) ? Last : V);
+      Fill (X + Px, A, 1, B - A + 2, C_HEAD);
+      Last = V;
+    }
+  }
+  Frame (X, Y, W, H, 1, C_LINE);
+}
+
+// Angle of (X, Y) in 1/16 degree, clockwise from straight down (0..5759).
+STATIC
+INTN
+AngleFromDown (
+  INTN  X,
+  INTN  Y
+  )
+{
+  INTN  Ax = (X < 0) ? -X : X, Ay = (Y < 0) ? -Y : Y, Z, A;
+
+  if ((Ax == 0) && (Ay == 0)) {
+    return 0;
+  }
+  // atan (z) = z * (45 + 15.64 * (1 - z)) degrees, z = 0..1, within 0.3 degrees.
+  Z = ((Ax < Ay) ? Ax : Ay) * 1024 / ((Ax < Ay) ? Ay : Ax);
+  A = Z * (720 + 250 * (1024 - Z) / 1024) / 1024;
+  if (Ax > Ay) {
+    A = 1440 - A;
+  }
+  // A: from the vertical axis. Down-left, up-left, up-right, down-right.
+  if (X <= 0) {
+    return (Y >= 0) ? A : 2880 - A;
+  }
+  return (Y < 0) ? 2880 + A : 5760 - A;
+}
+
+// A ring from 60 to 300 degrees with the filled part in blue.
+STATIC
+VOID
+Gauge (
+  INTN    Cx,
+  INTN    Cy,
+  INTN    R,
+  UINT32  Percent
+  )
+{
+  INTN    X, Y, D, A, End;
+  UINT32  Cover;
+
+  End = 960 + 3840 * (INTN)((Percent > 100) ? 100 : Percent) / 100;
+  for (Y = -R - 6; Y <= R + 6; Y++) {
+    for (X = -R - 6; X <= R + 6; X++) {
+      D = (INTN)ISqrt ((UINT32)((X * X + Y * Y) * 256)) - R * 16;    // 1/16 pixel from the middle line
+      D = (D < 0) ? -D : D;
+      if (D >= 88) {
+        continue;
+      }
+      A = AngleFromDown (X, Y);
+      if ((A < 960) || (A > 4800)) {
+        continue;
+      }
+      Cover = (D <= 72) ? 255 : (UINT32)(88 - D) * 255 / 16;
+      Blend (Cx + X, Cy + Y, ((Percent != 0) && (A <= End)) ? C_HEAD : C_TRACK, Cover);
+    }
+  }
+}
+
+STATIC
+VOID
+Number (
+  UINT32  Value,
+  CHAR16  Suffix,
+  CHAR16  *Out        // 12 characters
+  )
+{
+  CHAR16  Rev[10];
+  UINTN   N = 0, K = 0;
+
+  do {
+    Rev[N++] = (CHAR16)(L'0' + Value % 10);
+    Value   /= 10;
+  } while (Value != 0);
+  while (N != 0) {
+    Out[K++] = Rev[--N];
+  }
+  if (Suffix != 0) {
+    Out[K++] = Suffix;
+  }
+  Out[K] = 0;
+}
+
+STATIC CONST CHAR16  *mConnection[ConCount] = {
+  L"USB-C:", L"Touch:", L"TV output:", L"Audio:", L"Wi-Fi:", L"Bluetooth:"
+};
+
+STATIC
+VOID
+Connections (
+  INTN  X,
+  INTN  Y,
+  INTN  Column
+  )
+{
+  UINTN  K;
+
+  for (K = 0; K < ConCount; K++) {
+    Pair (X + (INTN)(K % 2) * Column, Y + (INTN)(K / 2) * 31, Column - 8, mConnection[K],
+          (mView->Connection[K] != NULL) ? mView->Connection[K] : L"-");
+  }
+}
+
+// ---------------------------------------------------------------- easy mode
+
+STATIC
+VOID
+EasyMode (
+  VOID
+  )
+{
+  CHAR16  Num[12];
+  UINTN   K;
+  INTN    Y;
+  UINTN   Act;
+  UINT32  Edge;
+
+  Fill (0, 284, SIDE_X, 1, C_LINE);
+  Fill (0, 454, SIDE_X, 1, C_LINE);
+  Fill (SIDE_X, TOP_H + 2, 1, BOT_Y - TOP_H - 2, C_LINE);
+
+  // The keys start at "Start Windows".
+  Button (942, 522, 316, 52, ActStartWindows, L"Start Windows", TRUE);
+  Button (942, 584, 176, 52, ActHekate, L"Return to hekate", FALSE);
+  Button (1127, 584, 131, 52, ActPowerOff, L"Power Off", FALSE);
+
+  Text (&mFontHead, 22, 110, C_HEAD, L"Information");
+  Text (&mFontBody, 22, 148, C_TEXT, L"Nintendo Switch");
+  Text (&mFontBody, 22, 179, C_TEXT, L"NVIDIA Tegra X1 (4x Cortex-A57)");
+  Pair (22, 210, 430, L"Speed:", mView->Speed);
+  Pair (22, 241, 430, L"Memory:", L"4096 MB (LPDDR4)");
+
+  Text (&mFontHead, 492, 110, C_HEAD, L"Temperature");
+  TextRight (&mFontHead, 724, 110, C_TEXT, mView->Temp);
+  Graph (492, 148, 232, 104);
+
+  Text (&mFontHead, 768, 110, C_HEAD, L"Battery");
+  Text (&mFontBig, 768, 142, C_TEXT, mView->Battery);
+  Text (&mFontBody, 768, 194, ((mView->Charge[0] == L'C') || (mView->Charge[0] == L'F')) ? C_GOOD : C_SOFT, mView->Charge);
+  Text (&mFontBody, 768, 225, C_TEXT, mView->Voltage);
+
+  Text (&mFontHead, 22, 296, C_HEAD, L"Storage");
+  Pair (22, 334, 430, L"microSD:", mView->Sd);
+  Pair (22, 365, 430, L"USB:", mView->Usb);
+  Pair (22, 396, 430, L"eMMC:", L"Not used");
+
+  Text (&mFontHead, 492, 296, C_HEAD, L"Fan");
+  Gauge (562, 392, 48, mView->FanPercent);
+  Number (mView->FanPercent, L'%', Num);
+  TextCenter (&mFontHead, 512, 372, 100, 40, C_TEXT, Num);
+  Text (&mFontBig, 658, 340, C_TEXT, mView->FanRpm);
+  Pair (658, 392, 250, L"Mode:", L"Fixed until Windows");
+
+  // Boot options.
+  Text (&mFontHead, 942, 110, C_HEAD, L"Boot Priority");
+  Text (&mFontSmall, 942, 144, C_DIM, L"Touch an item to start it now.");
+  for (K = 0; (K < mView->BootCount) && (K < 4); K++) {
+    Y    = 176 + (INTN)K * 84;
+    Act  = ActBoot0 + K;
+    Edge = (K == 0) ? C_HEAD : C_CARD_EDGE;
+    Item (942, Y, 316, 74, Act);
+    Fill (942, Y, 316, 74, (mView->Pressed == Act) ? C_SELECT : ((K == 0) ? C_CARD_FOCUS : C_CARD));
+    Frame (942, Y, 316, 74, 1, Edge);
+    Number ((UINT32)K + 1, 0, Num);
+    TextCenter (&mFontBig, 942, Y, 50, 74, C_HEAD, Num);
+    TextFit (&mFontBody, 996, Y + 9, 254, C_TEXT, mView->BootTitle[K]);
+    TextFit (&mFontSmall, 996, Y + 40, 254, C_DIM, mView->BootSub[K]);
+  }
+  if (mView->BootCount == 0) {
+    Text (&mFontBody, 942, 190, C_WARN, L"Nothing to start was found.");
+  }
+
+  Text (&mFontHead, 22, 466, C_HEAD, L"Display");
+  Text (&mFontBody, 22, 514, C_TEXT, L"Rotation");
+  Segment (150, 504, 136, 50, ActRotate0, L"Normal", mView->Rotation == 0);
+  Segment (285, 504, 135, 50, ActRotate180, L"180\x00B0", mView->Rotation != 0);
+  Text (&mFontBody, 22, 578, C_TEXT, L"Brightness");
+  Segment (150, 568, 91, 50, ActBrightLow, L"Low", mView->Brightness == 0);
+  Segment (240, 568, 91, 50, ActBrightMid, L"Mid", mView->Brightness == 1);
+  Segment (330, 568, 90, 50, ActBrightHigh, L"High", mView->Brightness == 2);
+
+  Text (&mFontHead, 492, 466, C_HEAD, L"Connections");
+  Connections (492, 504, 212);
+}
+
+// ---------------------------------------------------------------- advanced mode
+
+STATIC CONST CHAR16  *mTabs[TabCount] = { L"Main", L"Boot", L"Display", L"Tools", L"Monitor", L"Exit" };
+
+#define ROW_Y(Index)  (166 + (INTN)(Index) * 58)
+
+// Action ActNone: a line that only shows something. Box: a value to change.
+STATIC
+VOID
+Row (
+  UINTN         Index,
+  UINTN         Action,
+  CONST CHAR16  *Label,
+  CONST CHAR16  *Value,
+  BOOLEAN       Box
+  )
+{
+  INTN  Y = ROW_Y (Index), W;
+
+  if (Action != ActNone) {
+    Item (16, Y, 888, 58, Action);
+    if (mView->Pressed == Action) {
+      Fill (16, Y, 888, 58, C_SELECT);
+    } else if (mView->Focus == Action) {
+      Fill (16, Y, 888, 58, C_ROW_FOCUS);
+    }
+  }
+  TextFit (&mFontBody, 36, Y + 14, 420, C_TEXT, Label);
+  if (Value == NULL) {
+    return;
+  }
+  if (Box) {
+    Fill (684, Y + 6, 200, 46, C_BOX);
+    Frame (684, Y + 6, 200, 46, 1, C_BOX_EDGE);
+    TextCenter (&mFontBody, 684, Y + 6, 200, 46, C_TEXT, Value);
+    Text (&mFontBody, 696, Y + 14, C_HEAD, L"<");
+    TextRight (&mFontBody, 872, Y + 14, C_HEAD, L">");
+  } else {
+    W = TextWidth (&mFontBody, Value);
+    W = (W > 400) ? 400 : W;
+    TextFit (&mFontBody, 884 - W, Y + 14, 400, (Action == ActNone) ? C_TEXT : C_SOFT, Value);
+  }
+}
+
+STATIC
+CONST CHAR16 *
+Help (
+  VOID
+  )
+{
+  if ((mView->Focus >= ActBoot0) && (mView->Focus < ActBoot0 + MENU_MAX_BOOT)) {
+    return L"Starts this system now. When the Switch is turned on, the list is tried from the top.";
+  }
+  switch (mView->Focus) {
+    case ActStartWindows: return L"Leaves this screen and starts Windows from the microSD card.";
+    case ActHekate:       return L"Restarts the Switch into the hekate menu.";
+    case ActPowerOff:     return L"Turns the Switch off.";
+    case ActRotate:       return L"Turns this screen by 180 degrees. Kept until the Switch is restarted.";
+    case ActBright:       return L"Brightness of the built-in screen until Windows sets its own.";
+    case ActBootManager:  return L"The standard UEFI boot manager. It is shown in portrait.";
+    case ActShell:        return L"A command line. It needs a USB keyboard and is shown in portrait.";
+    case ActMode:         return L"Back to the overview.";
+  }
+  return L"Choose a page.";
+}
+
+STATIC
+VOID
+SideLine (
+  INTN          Y,
+  CONST CHAR16  *Label,
+  CONST CHAR16  *Value
+  )
+{
+  Text (&mFontBody, 942, Y, C_DIM, Label);
+  TextRight (&mFontBody, 1258, Y, C_TEXT, Value);
+}
+
+STATIC
+VOID
+AdvancedMode (
+  VOID
+  )
+{
+  UINTN         K, Act;
+  INTN          X, W;
+  CONST CHAR16  *Rot    = (mView->Rotation == 0) ? L"Normal" : L"180\x00B0";
+  CONST CHAR16  *Bright = (mView->Brightness == 0) ? L"Low" : ((mView->Brightness == 1) ? L"Mid" : L"High");
+
+  // The page first: the keys go through its lines, then the tabs.
+  switch (mView->Tab) {
+    case TabMain:
+      Row (0, ActNone, L"System", L"Nintendo Switch", FALSE);
+      Row (1, ActNone, L"Processor", L"NVIDIA Tegra X1 (4x Cortex-A57)", FALSE);
+      Row (2, ActNone, L"Memory", L"4096 MB (LPDDR4)", FALSE);
+      Row (3, ActNone, L"microSD", mView->Sd, FALSE);
+      Row (4, ActNone, L"USB", mView->Usb, FALSE);
+      Row (5, ActNone, L"UEFI version", mView->Version, FALSE);
+      break;
+    case TabBoot:
+      for (K = 0; (K < mView->BootCount) && (K < 6); K++) {
+        Row (K, ActBoot0 + K, mView->BootTitle[K], mView->BootSub[K], FALSE);
+      }
+      if (mView->BootCount == 0) {
+        Row (0, ActNone, L"Nothing to start was found.", NULL, FALSE);
+      }
+      break;
+    case TabDisplay:
+      Row (0, ActRotate, L"Rotation", Rot, TRUE);
+      Row (1, ActBright, L"Brightness", Bright, TRUE);
+      break;
+    case TabTools:
+      Row (0, ActBootManager, L"Boot Manager", L"All systems and boot order", FALSE);
+      Row (1, ActShell, L"UEFI Shell", L"Command line", FALSE);
+      break;
+    case TabMonitor:
+      Text (&mFontHead, 36, 172, C_HEAD, L"Temperature");
+      Graph (36, 212, 540, 170);
+      Text (&mFontHead, 610, 172, C_HEAD, L"Fan");
+      Gauge (680, 278, 48, mView->FanPercent);
+      {
+        CHAR16  Num[12];
+        Number (mView->FanPercent, L'%', Num);
+        TextCenter (&mFontHead, 630, 258, 100, 40, C_TEXT, Num);
+      }
+      TextFit (&mFontBody, 756, 262, 150, C_TEXT, mView->FanRpm);
+      Pair (610, 346, 290, L"Board:", mView->BoardTemp);
+      Text (&mFontHead, 36, 400, C_HEAD, L"Connections");
+      Connections (36, 436, 270);
+      break;
+    case TabExit:
+      Row (0, ActStartWindows, L"Start Windows", NULL, FALSE);
+      Row (1, ActHekate, L"Return to hekate", NULL, FALSE);
+      Row (2, ActPowerOff, L"Power Off", NULL, FALSE);
+      break;
+  }
+
+  Fill (0, 96, LW, 56, C_CARD);
+  Fill (0, 152, LW, 1, C_LINE);
+  for (K = 0, X = 0; K < TabCount; K++) {
+    Act = ActTab0 + K;
+    W   = TextWidth (&mFontHead, mTabs[K]) + 54;
+    Item (X, 97, W, 54, Act);
+    if ((K == mView->Tab) || (mView->Pressed == Act)) {
+      Fill (X, 96, W, 56, 0x12305C);
+      Fill (X, 149, W, 4, C_HEAD);
+    }
+    TextCenter (&mFontHead, X, 94, W, 56, (K == mView->Tab) ? 0xFFFFFF : C_SOFT, mTabs[K]);
+    X += W;
+  }
+
+  Fill (SIDE_X, 153, 1, BOT_Y - 153, C_LINE);
+  Fill (0, 540, SIDE_X, 1, C_LINE);
+  Fill (SIDE_X, 434, LW - SIDE_X, 1, C_LINE);
+  TextFit (&mFontBody, 36, 556, 860, C_SOFT, Help ());
+
+  Text (&mFontHead, 942, 166, C_HEAD, L"Hardware Monitor");
+  SideLine (204, L"CPU speed", mView->Speed);
+  SideLine (235, L"Temperature", mView->Temp);
+  SideLine (266, L"Fan", mView->FanRpm);
+  SideLine (297, L"Battery", mView->Battery);
+  SideLine (328, L"Voltage", mView->Voltage);
+  SideLine (359, L"Current", mView->Current);
+
+  Text (&mFontHead, 942, 446, C_HEAD, L"Keys");
+  for (K = 0; K < 4; K++) {
+    STATIC CONST CHAR16  *Keys[4][2] = {
+      { L"VOL+ / VOL-", L"Move" }, { L"POWER", L"Select" }, { L"Hold POWER", L"Back" }, { L"Touch", L"Select" }
+    };
+    Text (&mFontBody, 942, 484 + (INTN)K * 31, 0x7CC4FF, Keys[K][0]);
+    Text (&mFontBody, 1096, 484 + (INTN)K * 31, C_TEXT, Keys[K][1]);
+  }
+}
+
+// ---------------------------------------------------------------- picture
 
 VOID
 MenuRender (
-  UINT32           *Canvas,
-  CONST UINT32     *Background,
-  CONST MENU_VIEW  *View
+  UINT32        *Canvas,
+  CONST UINT32  *Background,
+  MENU_VIEW     *View
   )
 {
-  UINTN             Index;
-  CONST MENU_RECT   *R = &gMenuButtons[ActRotate];
-  CHAR16            Line[40];
-  INTN              N, I, X, Y;
+  UINTN  K, Pass;
+  INTN   I;
 
-  mCanvas = Canvas;
-  if (Background != NULL) {
-    for (I = 0; I < LW * LH; I++) {
-      Canvas[I] = Background[I];
-    }
-  } else {
-    DrawBackground ();
-    DrawRibbons ();
-  }
-
-  // Header.
-  DrawText (&mFontBig, 68, 30, C_TEXT, L"Switch Boot Manager");
-  if (View->Version != NULL) {
-    DrawText (&mFontSmall, 70, 92, C_SUB, View->Version);
-  }
-  DrawPill (R->X, R->Y, R->W, R->H, &mIconRotate, L"Rotate", View->Pressed == ActRotate);
-
-  for (Index = 0; Index < 4; Index++) {
-    DrawCard (Index, View);
-  }
-
-  if (View->Status != NULL) {
-    N = TextWidth (&mFontSmall, View->Status);
-    DrawText (&mFontSmall, (LW - N) / 2, 582, C_WARN, View->Status);
-  }
-
-  // Footer hints.
-  DrawPill (68, 636, 220, 50, &mIconTap, L"Touch to select", FALSE);
-  DrawPill (300, 636, 268, 50, &mIconVolume, L"VOL+ / VOL- to move", FALSE);
-  DrawPill (580, 636, 236, 50, &mIconPowerSmall, L"POWER to select", FALSE);
-
-  // Touch state at the bottom right.
-  if (View->ShowTouch) {
-    CONST CHAR16  *Msg = !View->TouchDriver ? L"Touch: no driver" :
-                         (View->TouchX < 0 ? L"Touch: starting..." : NULL);
-    if (Msg == NULL) {
-      // "Touch: X, Y" without PrintLib (shared with the PC preview).
-      CONST CHAR16  *Head = L"Touch: ";
-      INTN          V[2] = { View->TouchX, View->TouchY }, K, Digits, Div;
-      N = 0;
-      for (I = 0; Head[I] != 0; I++) {
-        Line[N++] = Head[I];
+  mView = View;
+  // A second pass when the focus had to be moved: the rows show it.
+  for (Pass = 0; Pass < 2; Pass++) {
+    if (Background != NULL) {
+      mCanvas = Canvas;
+      for (I = 0; I < LW * LH; I++) {
+        Canvas[I] = Background[I];
       }
-      for (K = 0; K < 2; K++) {
-        for (Digits = 1, Div = 1; V[K] / Div >= 10; Digits++, Div *= 10) {
-        }
-        for (; Div >= 1; Div /= 10) {
-          Line[N++] = (CHAR16)(L'0' + (V[K] / Div) % 10);
-        }
-        if (K == 0) {
-          Line[N++] = L',';
-          Line[N++] = L' ';
-        }
-      }
-      Line[N] = 0;
-      Msg     = Line;
+    } else {
+      MenuRenderBackground (Canvas);
     }
-    N = TextWidth (&mFontSmall, Msg);
-    DrawText (&mFontSmall, LW - 56 - N, 648, C_SUB, Msg);
-
-    if (View->TouchX >= 0) {
-      X = View->TouchX;
-      Y = View->TouchY;
-      for (I = -18; I <= 18; I++) {
-        Blend (X + I, Y, C_MARK, 255);
-        Blend (X + I, Y + 1, C_MARK, 255);
-        Blend (X, Y + I, C_MARK, 255);
-        Blend (X + 1, Y + I, C_MARK, 255);
+    gMenuItemCount = 0;
+    if (View->Advanced) {
+      AdvancedMode ();
+    } else {
+      EasyMode ();
+    }
+    Bars ();
+    for (K = 0; K < gMenuItemCount; K++) {
+      if (gMenuItems[K].Action == View->Focus) {
+        break;
       }
     }
+    if (K < gMenuItemCount) {
+      break;
+    }
+    View->Focus = gMenuItems[0].Action;
   }
+  DrawFocus ();
 }
 
-INTN
+UINTN
 MenuHitTest (
   INTN  X,
   INTN  Y
   )
 {
-  UINTN  Index;
+  UINTN            K;
+  CONST MENU_RECT  *R;
 
-  for (Index = 0; Index < ActCount; Index++) {
-    if ((X >= gMenuButtons[Index].X) && (X < gMenuButtons[Index].X + gMenuButtons[Index].W) &&
-        (Y >= gMenuButtons[Index].Y) && (Y < gMenuButtons[Index].Y + gMenuButtons[Index].H)) {
-      return (INTN)Index;
+  for (K = 0; K < gMenuItemCount; K++) {
+    R = &gMenuItems[K].Rect;
+    if ((X >= R->X) && (X < R->X + R->W) && (Y >= R->Y) && (Y < R->Y + R->H)) {
+      return gMenuItems[K].Action;
     }
   }
-  return -1;
+  return ActNone;
 }

@@ -40,6 +40,7 @@
   gEfiSimpleTextInProtocolGuid
   gEfiSimpleTextInputExProtocolGuid
   gPmicProtocolGuid
+  gSwitchSplashProtocolGuid
 
 [Depex]
   gPmicProtocolGuid

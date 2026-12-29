@@ -24,6 +24,8 @@
 #include <Protocol/BlockIo.h>
 #include <Protocol/Cpu.h>
 #include <Protocol/Utc/Tegra210/PinMux.h>
+#include <Protocol/SwitchBringUp.h>
+#include <Protocol/SwitchSplash.h>
 
 #define BASE_ADDR       0x7000C000UL
 #define CNFG            0x00
@@ -160,6 +162,7 @@
 #define R290_ID_OVERRIDE_GROUNDED 0U
 #define R288_HOST_POLLS 10       // R378: was 30; hot-plug is handled in Windows now
 #define R288_HOST_STREAK 3
+#define R451_EMPTY_STREAK 4     // nothing plugged in for this many reads (3 s): go on
 #define XUSB_HCD_BASE   0x70090000UL
 #define XUSB_FPCI_BASE  0x70098000UL
 #define XUSB_IPFS_BASE  0x70099000UL
@@ -171,6 +174,18 @@
 #define I2C2_BASE       0x7000C500UL
 
 STATIC EFI_EVENT mStartEvent;
+
+// R451: the boot manager waits for this driver instead of a fixed 45 s. With
+// R451_TRIM the waits that only watched or measured something are cut too.
+#ifndef R451_TRIM
+#define R451_TRIM 1
+#endif
+
+STATIC VOID R451Progress (UINTN Percent) {
+  SWITCH_SPLASH_PROTOCOL *Splash;
+  if (!EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash)))
+    Splash->SetProgress (Percent);
+}
 STATIC UINT32 mOldCnfg, mOldIntMask, mOldFifo, mOldIntEn, mOldBusClear;
 STATIC BOOLEAN mControllerSaved;
 STATIC UINT16 mOldConfig1;
@@ -214,8 +229,6 @@ STATIC BOOLEAN mR309Usb2HcInstalled;
 // restore, no dead-loop). BM92T/BQ VBUS stay in host/OTG mode.
 STATIC BOOLEAN mR362Production = TRUE;
 STATIC BOOLEAN mR362Attached;
-STATIC EFI_EVENT mR362StatusEvent;
-STATIC UINTN mR362StatusRound;
 // R363: TRUE when the partner sources power (USB-C hub with a charger). The
 // Switch then sinks power and charges, and XUSB is still brought up as host.
 STATIC BOOLEAN mR363SinkMode;
@@ -223,6 +236,7 @@ STATIC BOOLEAN mR363SinkMode;
 // switchbattery.sys v4 can switch VBUS / the charge path when something is
 // plugged in under Windows.
 STATIC BOOLEAN mR378NoPartner;
+STATIC BOOLEAN mR390Answers, mR404Found;     // R452: Bluetooth and Wi-Fi, for the settings screen
 
 typedef enum {
   R300_GATE_NOT_ENTERED = 0,
@@ -1915,7 +1929,7 @@ STATIC BOOLEAN RunR260XhciRunPortReadStop (volatile UINT32 *Hcd,
     PadctlSafe = mR260RunPadctl.RestoreOk;
     if (PadctlSafe) {
     DumpR260ProtocolPortMap (Hcd, HccParams1, PortCount);
-    for (Poll = 0; Poll < 20; ++Poll) {
+    for (Poll = 0; Poll < (R451_TRIM ? 2U : 20U); ++Poll) {
       Samples++;
       {
         UINT32 PortSc = Hcd[OpBase + 0x400 / sizeof (UINT32) + 4U * 4U];
@@ -2412,7 +2426,6 @@ STATIC BOOLEAN R362ApplyHostPadctl (VOID) {
   return PowerOk && IdOk && MuxOk;
 }
 
-STATIC VOID R363PrintPower (CONST CHAR16 *Tag);
 STATIC BOOLEAN R449TvPartner (VOID);
 STATIC VOID R366PrintFan (CONST CHAR16 *Tag, UINT32 Seconds);
 STATIC VOID R373PrintTouch (VOID);
@@ -2463,81 +2476,6 @@ STATIC VOID R389ShowXhciToOs (VOID) {
 }
 STATIC VOID R388PrintXusbClocks (CONST CHAR16 *Tag);
 STATIC VOID R388PrintXusbState (VOID);
-
-// R362: periodic read-only report of what the stock USB stack found. Runs a
-// few times after ConnectController so UsbBus can enumerate in between.
-STATIC VOID EFIAPI R362UsbStatus (EFI_EVENT Event, VOID *Context) {
-  volatile UINT32 *Hcd = (volatile UINT32 *)XUSB_HCD_BASE;
-  EFI_HANDLE *Handles;
-  UINTN Count;
-  UINTN Index;
-  EFI_USB_IO_PROTOCOL *UsbIo;
-  EFI_USB_DEVICE_DESCRIPTOR Desc;
-  EFI_BLOCK_IO_PROTOCOL *BlockIo;
-  UINTN FsCount;
-
-  mR362StatusRound++;
-  Print (L"\r\nR362 USB STATUS #%u: USBCMD=%08x USBSTS=%08x P5=%08x\r\n",
-         (UINT32)mR362StatusRound, Hcd[0x20 / 4], Hcd[0x24 / 4],
-         Hcd[(0x20 + 0x400 + 0x10 * 4) / 4]);
-
-  Handles = NULL;
-  Count = 0;
-  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiUsbIoProtocolGuid, NULL,
-                                           &Count, &Handles))) {
-    for (Index = 0; Index < Count; ++Index) {
-      if (!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiUsbIoProtocolGuid,
-                                           (VOID **)&UsbIo)) &&
-          !EFI_ERROR (UsbIo->UsbGetDeviceDescriptor (UsbIo, &Desc))) {
-        Print (L"R362 UsbIo[%u]: VID:PID=%04x:%04x class=%02x bcdUSB=%x\r\n",
-               (UINT32)Index, Desc.IdVendor, Desc.IdProduct, Desc.DeviceClass, Desc.BcdUSB);
-      }
-    }
-    gBS->FreePool (Handles);
-  }
-  Print (L"R362 UsbIo handles=%u\r\n", (UINT32)Count);
-
-  Handles = NULL;
-  Count = 0;
-  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL,
-                                           &Count, &Handles))) {
-    for (Index = 0; Index < Count; ++Index) {
-      if (!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid,
-                                           (VOID **)&BlockIo)) &&
-          BlockIo->Media->RemovableMedia) {
-        Print (L"R362 removable BlockIo[%u]: present=%u partition=%u block=%u last=%lx\r\n",
-               (UINT32)Index, BlockIo->Media->MediaPresent, BlockIo->Media->LogicalPartition,
-               BlockIo->Media->BlockSize, BlockIo->Media->LastBlock);
-      }
-    }
-    gBS->FreePool (Handles);
-  }
-  FsCount = 0;
-  Handles = NULL;
-  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL,
-                                           &FsCount, &Handles))) {
-    gBS->FreePool (Handles);
-  }
-  Print (L"R362 BlockIo handles=%u SimpleFileSystem handles=%u; in the Shell run: map -r\r\n",
-         (UINT32)Count, (UINT32)FsCount);
-  R363PrintPower (mR363SinkMode ? L"status(sink)" : mR378NoPartner ? L"status(idle)" : L"status(otg)");
-  R366PrintFan (L"status", 1);
-  R373PrintTouch ();
-  {
-    // R368: button levels (GPIO port X = bank 5 port 3; active low, 0 = pressed).
-    volatile UINT32 *Px = (volatile UINT32 *)(GPIO_BASE + 0x500U + 3U * 4U);
-    UINT32 In = Px[GPIO_IN / 4], Cnf = Px[GPIO_CNF / 4];
-    Print (L"R369 buttons: PX5(power?)=%u PX6(vol+)=%u PX7(vol-)=%u (0 = pressed) CNF=%02x OE=%02x\r\n",
-           (In >> 5) & 1U, (In >> 6) & 1U, (In >> 7) & 1U, Cnf & 0xFFU, Px[GPIO_OE / 4] & 0xFFU);
-  }
-
-  if (mR362StatusRound >= 4) {
-    R388PrintXusbState ();
-    gBS->SetTimer (Event, TimerCancel, 0);
-    gBS->CloseEvent (Event);
-    mR362StatusEvent = NULL;
-  }
-}
 
 // R362: the remaining parts of Linux tegra_xusb_ipfs_config() that R243 left
 // out. Without IPFS_XUSB_HOST_INTR_MASK_0.IP_INT_MASK the xHCI interrupt never
@@ -2694,11 +2632,6 @@ STATIC BOOLEAN R362ProductionAttach (volatile UINT32 *Hcd, UINT32 OpBase,
   if (mR362Attached) {
     R389ShowXhciToOs ();
     mR300Gate = R300_GATE_DONE;
-    mR362StatusRound = 0;
-    if (!EFI_ERROR (gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK,
-                                      R362UsbStatus, NULL, &mR362StatusEvent))) {
-      gBS->SetTimer (mR362StatusEvent, TimerPeriodic, 5ULL * 1000ULL * 1000ULL * 10ULL);
-    }
   }
   return mR362Attached;
 }
@@ -3502,8 +3435,10 @@ STATIC VOID R366StartFan (VOID) {
   Print (L"R366 fan set: CSR1=%08x LCD_GPIO2=%08x PA5 out=%u PV4 cnf=%u\r\n",
          Pwm[PWM_CSR_1 / 4], Pin[PINMUX_LCD_GPIO2 / 4],
          R366GpioBit (GPIO_PA_OFFSET, GPIO_OUT, 5), R366GpioBit (GPIO_PV_OFFSET, GPIO_CNF, 4));
-  gBS->Stall (1000000);     // let the fan spin up before measuring
-  R366PrintFan (L"after start", 2);
+  if (!R451_TRIM) {
+    gBS->Stall (1000000);     // let the fan spin up before measuring
+    R366PrintFan (L"after start", 2);
+  }
 }
 
 // R376: backlight on PWM0 instead of a plain GPIO. coreboot drives the WLED
@@ -4564,6 +4499,7 @@ STATIC VOID R390BluetoothPowerOn (VOID) {
   // 04 0E 0C 01 01 10 status hci_ver hci_rev(2) lmp_ver manufacturer(2) lmp_subver(2)
   Print (L"R390 Bluetooth: HCI ok, HCI %02x rev %04x LMP %02x maker %04x subver %04x (maker 000f = Broadcom)\r\n",
          Ev[7], Ev[8] | (Ev[9] << 8), Ev[10], Ev[11] | (Ev[12] << 8), Ev[13] | (Ev[14] << 8));
+  mR390Answers = TRUE;
 }
 
 // Raise VDD_CPU first, park CCLK on PLLP (408 MHz), reprogram and relock
@@ -4651,16 +4587,6 @@ STATIC VOID R364RaiseCpuClock (VOID) {
          RateBefore ? (RateAfter * R364PllxKhz (OldBase)) / (RateBefore * 1000) : 0);
 }
 
-// R363: periodic status variant; borrows I2C1 like RunTest and restores it.
-STATIC VOID R363PrintPower (CONST CHAR16 *Tag) {
-  volatile UINT32 *B = (volatile UINT32 *)BASE_ADDR;
-  R288SaveI2cController (B);
-  i2c_init (I2C_1);
-  B[CNFG] |= 0x400U;
-  if (R288LoadI2cConfig ()) R363PrintPowerNow (Tag);
-  else Print (L"R363 %s I2C packet mode FAIL\r\n", Tag);
-  R288RestoreI2cController ();
-}
 
 STATIC VOID R363DisableBqWatchdog (VOID) {
   UINT32 S = 0;
@@ -6555,6 +6481,9 @@ R424Watch:
         LastDp = mR424DpStatus;
         LastHpd = Hpd;
       }
+      // R451: 1 s with HPD, 4 s without. A TV switched on later is brought up by
+      // Windows (R440), and R426 waits up to 3 s more for HPD.
+      if (R451_TRIM && I >= (Hpd ? 2U : 8U)) break;
     }
   }
   R424PrintState (L"end");
@@ -6742,7 +6671,7 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
   UINT16 FwType = 0, FwRev = 0, Config1 = 0, Vendor = 0, Verify = 0, Target = 0;
   UINT16 Status1 = 0, Status2 = 0, Dp = 0, TargetConfig1, TargetVendor;
   UINT8 BqRevision = 0, BqOriginal = 0, BqTarget = 0, BqVerify = 0;
-  UINTN I, HostStreak = 0, SinkStreak = 0;
+  UINTN I, HostStreak = 0, SinkStreak = 0, EmptyStreak = 0;
   BOOLEAN SinkGatePassed = FALSE;
   BOOLEAN IdentityOk = FALSE, ConfigSaved = FALSE, VendorSaved = FALSE;
   BOOLEAN ConfigWriteAttempted = FALSE, VendorWriteAttempted = FALSE;
@@ -6812,6 +6741,7 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
   R364RaiseCpuClock ();
   R366StartFan ();
   R376BacklightPwm ();
+  R451Progress (5);
   R373TouchPowerOn ();
   R379SensorsPowerOn ();
   R390BluetoothPowerOn ();
@@ -6822,6 +6752,7 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
   ((volatile UINT32 *)BASE_ADDR)[CNFG] |= 0x400U;
   Print (L"R397 I2C1 back to packet mode: %s\r\n", R288LoadI2cConfig () ? L"ok" : L"FAIL");
   R386PrintGpioIrq ();
+  R451Progress (20);
 
   if (!R288Read16 (BM_FW_TYPE, &FwType, &S) ||
       !R288Read16 (BM_FW_REV, &FwRev, &S) ||
@@ -6898,6 +6829,9 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
         SinkGatePassed = TRUE;
         break;
       }
+      // R451: an empty port needs no 10 s; Windows handles a later plug-in (R378).
+      EmptyStreak = ((Status1 & BM_INSERT) == 0) ? EmptyStreak + 1 : 0;
+      if (R451_TRIM && EmptyStreak >= R451_EMPTY_STREAK) break;
     }
     gBS->Stall (1000000);
   }
@@ -6916,7 +6850,7 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
     // charge mode) and the BM92T source-mode setting kept, so Windows can
     // enable VBUS or the charge path on a later plug-in.
     Print (L"R378 no partner after %u s: XUSB host without VBUS; Windows handles hot-plug.\r\n",
-           (UINT32)R288_HOST_POLLS);
+           (UINT32)I);
     mR378NoPartner = TRUE;
     R363DisableBqWatchdog ();
     goto R363PathSetup;
@@ -6950,6 +6884,7 @@ STATIC VOID EFIAPI RunTest (EFI_EVENT Event, VOID *Context) {
     Print (L"No PORTSC writes, port reset, command ring, enumeration, or transfer.\r\n\r\n");
   }
 R363PathSetup:
+  R451Progress (55);
   mR300Gate = R300_GATE_PATH_SETUP;
   if (R295BeginLinuxMatchedPath ()) {
     XhciAttempted = TRUE;
@@ -6977,7 +6912,7 @@ R288Cleanup:
     } else {
       Print (L" host-gate=PASS VBUS=PASS (kept) path=PASS (kept) PADCTL host=PASS (kept)\r\n");
     }
-    Print (L" Status reports follow every 5 s (4 times). In the UEFI Shell: map -r, then ls fsN:\r\n");
+    Print (L" In the UEFI Shell: map -r, then ls fsN:\r\n");
     Print (L"============================================================\r\n");
     return;
   }
@@ -8502,19 +8437,44 @@ STATIC VOID R404WifiPcie (VOID) {
 Done:
   Print (L"R404 wifi: %s. PLLE=%08x UPHY=%08x->%08x XP=%08x LNK=%08x ID=%08x chip=%08x\r\n",
          Stage, Car[0x0E8 / 4], UphyWas, Pad[0x360 / 4], Xp, Lnk, Id, Chip);
-  if ((Chip & 0xFFFFU) == 0x4356U)
+  mR404Found = (Chip & 0xFFFFU) == 0x4356U;
+  if (mR404Found)
     Print (L"R404 wifi: BCM4356 rev %u found on PCIe.\r\n", (Chip >> 16) & 0xFU);
   Print (L"R404 wifi: SErrors caught %u, skipped %u (handler %s)\r\n", mR404SErrors, mR404Skipped,
          Cpu != NULL ? L"on" : L"MISSING");
-  gBS->Stall (3000000);   // R405: 3 s (was 8 s) to see the R404 lines; R404r works
+  gBS->Stall (R451_TRIM ? 100000 : 3000000);   // late SErrors; R405: 3 s to see the R404 lines
   if (Cpu != NULL) Cpu->RegisterInterruptHandler (Cpu, EXCEPT_AARCH64_SERROR, NULL);
 }
 
 // RunTest, then the Wi-Fi PCIe probe (after XUSB has taken PLLE).
 STATIC VOID EFIAPI R404RunAll (EFI_EVENT Event, VOID *Context) {
+  UINTN I;
   RunTest (Event, Context);
+  R451Progress (75);
   R404WifiPcie ();
+  // R451: the 5 s status reports (R362) would now print over Windows' logo. What
+  // they did besides printing: empty the touch controller's event queue.
+  for (I = 0; I < 4; ++I) R373PrintTouch ();
+  if (mR362Attached) R388PrintXusbState ();
+  R451Progress (90);
 }
+
+// R451: signalling the event runs R404RunAll at TPL_CALLBACK, as the timer did,
+// before SignalEvent returns. RunTest closes the event.
+STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp;
+
+STATIC VOID EFIAPI R451Run (VOID) {
+  EFI_EVENT Event = mStartEvent;
+  if (Event == NULL) return;
+  mStartEvent = NULL;
+  gBS->SignalEvent (Event);
+  // R452: for the settings screen.
+  mR451BringUp.TvOn = mR429Ok;
+  mR451BringUp.AudioFound = mR395CodecAnswers;
+  mR451BringUp.BluetoothFound = mR390Answers;
+  mR451BringUp.WifiFound = mR404Found;
+}
+STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp = { R451Run };
 
 EFI_STATUS EFIAPI UsbPowerAuditEntryPoint (
   IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable) {
@@ -8523,7 +8483,9 @@ EFI_STATUS EFIAPI UsbPowerAuditEntryPoint (
   E = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK,
                         R404RunAll, SystemTable, &mStartEvent);
   if (EFI_ERROR (E)) return E;
-  E = gBS->SetTimer (mStartEvent, TimerRelative, 10ULL * 1000ULL * 1000ULL * 10ULL);
+  // R451: started by the boot manager (PlatformBm.c), no longer by a 10 s timer.
+  E = gBS->InstallProtocolInterface (&ImageHandle, &gSwitchBringUpProtocolGuid,
+                                     EFI_NATIVE_INTERFACE, &mR451BringUp);
   if (EFI_ERROR (E)) gBS->CloseEvent (mStartEvent);
   return E;
 }

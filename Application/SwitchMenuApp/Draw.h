@@ -1,5 +1,6 @@
 /** @file
-  SwitchMenuApp drawing: the landscape 1280 x 720 menu picture.
+  SwitchMenuApp drawing: the settings screen on a landscape 1280 x 720 canvas,
+  Easy Mode and Advanced Mode.
 
   No UEFI services in here, so Tools/menu-assets/preview.c can build the same
   code on a PC (-DHOST_PREVIEW) and write the picture to a file.
@@ -34,49 +35,95 @@ typedef unsigned char   BOOLEAN;
 #define LW  1280
 #define LH  720
 
+#define MENU_MAX_BOOT   8       // boot options listed (Easy Mode shows the first 4)
+#define MENU_MAX_ITEMS  32
+#define MENU_GRAPH      60      // temperature samples
+#define MENU_TEXT       48
+
 typedef enum {
-  ActBootWindows,
+  ActNone,
+  ActStartWindows,
   ActHekate,
-  ActSettings,
   ActPowerOff,
-  ActRotate,
-  ActCount
+  ActMode,                      // Easy <-> Advanced
+  ActRotate,                    // next value
+  ActRotate0,
+  ActRotate180,
+  ActBright,                    // next value
+  ActBrightLow,
+  ActBrightMid,
+  ActBrightHigh,
+  ActBootManager,
+  ActShell,
+  ActTab0   = 0x40,             // + MENU_TAB
+  ActBoot0  = 0x60              // + index in the boot list
 } MENU_ACTION;
+
+typedef enum { TabMain, TabBoot, TabDisplay, TabTools, TabMonitor, TabExit, TabCount } MENU_TAB;
+
+typedef enum { ConUsbC, ConTouch, ConTv, ConAudio, ConWifi, ConBluetooth, ConCount } MENU_CONNECTION;
 
 typedef struct {
   INTN  X, Y, W, H;
 } MENU_RECT;
 
+// Something that can be touched or selected with the keys.
 typedef struct {
-  UINTN         Focus;          // ActBootWindows..ActPowerOff
-  INTN          Pressed;        // button under a finger, or -1
-  INTN          TouchX;         // last touch, landscape; -1 = none
-  INTN          TouchY;
-  BOOLEAN       Touching;
-  BOOLEAN       TouchDriver;    // SwitchTouchDxe present
-  BOOLEAN       ShowTouch;      // draw the touch marker and coordinates
-  CONST CHAR16  *Status;        // message line, or NULL
-  CONST CHAR16  *Version;       // under the title
+  MENU_RECT  Rect;
+  UINTN      Action;
+} MENU_ITEM;
+
+typedef struct {
+  BOOLEAN       Advanced;
+  UINTN         Tab;                         // MENU_TAB
+  UINTN         Focus;                       // MENU_ACTION
+  UINTN         Pressed;                     // action under a finger, or ActNone
+  UINT8         Rotation;                    // 0, or 1 = 180 degrees
+  UINT8         Brightness;                  // 0..2
+  UINTN         BootCount;
+  CHAR16        BootTitle[MENU_MAX_BOOT][MENU_TEXT];
+  CHAR16        BootSub[MENU_MAX_BOOT][MENU_TEXT];
+  CHAR16        Version[MENU_TEXT];
+  CHAR16        Speed[MENU_TEXT];
+  CHAR16        Sd[MENU_TEXT];
+  CHAR16        Usb[MENU_TEXT];
+  CHAR16        Temp[MENU_TEXT];
+  CHAR16        BoardTemp[MENU_TEXT];
+  CHAR16        Battery[MENU_TEXT];
+  CHAR16        Charge[MENU_TEXT];
+  CHAR16        Voltage[MENU_TEXT];
+  CHAR16        Current[MENU_TEXT];
+  CHAR16        FanRpm[MENU_TEXT];
+  UINT32        FanPercent;
+  UINT8         Graph[MENU_GRAPH];           // degrees C, oldest first
+  UINTN         GraphCount;
+  CONST CHAR16  *Connection[ConCount];
+  CONST CHAR16  *Chain;
+  CONST CHAR16  *Status;                     // message in the bottom bar, or NULL
 } MENU_VIEW;
 
-extern CONST MENU_RECT  gMenuButtons[ActCount];
+// Filled by MenuRender, in the order the keys go through them.
+extern MENU_ITEM  gMenuItems[MENU_MAX_ITEMS];
+extern UINTN      gMenuItemCount;
 
-// Background (gradient and light ribbons) into an LW x LH buffer, once.
+// The empty screen with its top and bottom bars into an LW x LH buffer, once.
 VOID
 MenuRenderBackground (
   UINT32  *Buffer
   );
 
 // Canvas: LW x LH pixels, 0x00RRGGBB (the GOP BGRX byte order). Background:
-// from MenuRenderBackground, or NULL to draw it each time.
+// from MenuRenderBackground, or NULL to draw it each time. A Focus that is not
+// on the screen goes to the first item.
 VOID
 MenuRender (
-  UINT32           *Canvas,
-  CONST UINT32     *Background,
-  CONST MENU_VIEW  *View
+  UINT32        *Canvas,
+  CONST UINT32  *Background,
+  MENU_VIEW     *View
   );
 
-INTN
+// The action at a point of the last picture, or ActNone.
+UINTN
 MenuHitTest (
   INTN  X,
   INTN  Y

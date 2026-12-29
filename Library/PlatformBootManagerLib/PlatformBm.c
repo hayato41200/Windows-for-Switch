@@ -31,6 +31,7 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
+#include <Protocol/SwitchBringUp.h>
 #include <Protocol/SwitchSplash.h>
 #include <Guid/EventGroup.h>
 #include <Guid/TtyTerm.h>
@@ -475,7 +476,7 @@ PlatformRegisterOptionsAndKeys (
   VolUp.ScanCode    = SCAN_UP;
   VolUp.UnicodeChar = CHAR_NULL;
   mSwitchMenuOption = PlatformRegisterFvBootOption (
-                        &mSwitchMenuAppFile, L"Switch touch menu",
+                        &mSwitchMenuAppFile, L"Switch UEFI settings",
                         LOAD_OPTION_ACTIVE | LOAD_OPTION_HIDDEN | LOAD_OPTION_CATEGORY_APP
                         );
   EfiBootManagerDeleteKeyOptionVariable (NULL, 0, &VolUp, NULL);
@@ -622,6 +623,7 @@ PlatformBootManagerAfterConsole (
   UINTN                         FirmwareVerLength;
   UINTN                         PosX;
   UINTN                         PosY;
+  SWITCH_BRING_UP_PROTOCOL      *BringUp;
 
   FirmwareVerLength = StrLen (PcdGetPtr (PcdFirmwareVersionString));
 
@@ -677,6 +679,15 @@ PlatformBootManagerAfterConsole (
   PlatformRegisterFvBootOption (
     &gUefiShellFileGuid, L"UEFI Shell", LOAD_OPTION_ACTIVE
     );
+
+  //
+  // USB, charger, TV, touch, Bluetooth, audio and Wi-Fi: Windows needs them set
+  // up, so go on only when this returns. After the boot options are listed, so
+  // that USB drives stay out of them, as before.
+  //
+  if (!EFI_ERROR (gBS->LocateProtocol (&gSwitchBringUpProtocolGuid, NULL, (VOID **)&BringUp))) {
+    BringUp->Run ();
+  }
 }
 
 /**
@@ -701,7 +712,8 @@ PlatformBootManagerWaitCallback (
 
   Splash = GetSplash ();
   if (Splash != NULL) {
-    Splash->SetProgress ((UINTN)(Timeout - TimeoutRemain) * 100 / Timeout);
+    // The bring-up above took the bar to 90 %.
+    Splash->SetProgress (90 + (UINTN)(Timeout - TimeoutRemain) * 10 / Timeout);
   }
 
   Black.Raw = 0x00000000;

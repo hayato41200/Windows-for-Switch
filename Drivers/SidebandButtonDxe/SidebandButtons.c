@@ -37,6 +37,7 @@
 #include <Library/Max7762xLib.h>
 #include <Library/GpioLib.h>
 #include <Protocol/Pmic.h>
+#include <Protocol/SwitchSplash.h>
 #include <Device/StaticDevices.h>
 
 // 20 ms tick; the PMIC (I2C5) is read every 5th tick.
@@ -220,6 +221,29 @@ VolumeKey (
   }
 }
 
+// A VOL+ press that began and ended while this timer could not run (R451: the
+// device bring-up) was seen by the start screen only: send it now.
+STATIC
+VOID
+MissedVolUp (
+  VOID
+  )
+{
+  STATIC SWITCH_SPLASH_PROTOCOL  *Splash = NULL;
+
+  if ((Splash == NULL) &&
+      EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
+    Splash = NULL;
+    return;
+  }
+  if (mButtons[BTN_VOL_UP].Raw && !mButtons[BTN_VOL_UP].Pressed) {
+    return;                // being pressed: VolumeKey sends it
+  }
+  if (Splash->MenuRequested () && !mButtons[BTN_VOL_UP].Pressed) {
+    EmitKey (SCAN_UP, CHAR_NULL);
+  }
+}
+
 STATIC
 VOID
 EFIAPI
@@ -235,6 +259,9 @@ SidebandButtonsPoll (
 
   Changed = Debounce (&mButtons[BTN_VOL_UP], !gpio_read (GPIO_BY_NAME (BUTTON_VOL_UP)), SBB_DEBOUNCE_TICKS);
   VolumeKey (&mButtons[BTN_VOL_UP], Changed, SCAN_UP);
+  if (!Changed) {
+    MissedVolUp ();
+  }
 
   Changed = Debounce (&mButtons[BTN_VOL_DOWN], !gpio_read (GPIO_BY_NAME (BUTTON_VOL_DOWN)), SBB_DEBOUNCE_TICKS);
   VolumeKey (&mButtons[BTN_VOL_DOWN], Changed, SCAN_DOWN);

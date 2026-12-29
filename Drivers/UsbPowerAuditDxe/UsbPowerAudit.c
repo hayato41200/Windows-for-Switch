@@ -4099,6 +4099,11 @@ STATIC VOID R393AudioProbe (VOID) {
 #define CAR_CLK_SOURCE_D_AUDIO 0x3D0U
 #define CLK_V_D_AUDIO_BIT    (1U << 10)
 #define CLK_Y_APE_BIT        (1U << 6)
+// R455: the CPU reaches the APE registers through the APB2APE bridge. hekate and
+// coreboot leave its clock on, but a boot chain that left it off stopped with an
+// SError at the first I2S1 read (Drivers issue 62), so turn both clocks on here.
+#define CAR_CLK_ENB_Y_SET    0x29CU
+#define CLK_V_APB2APE_BIT    (1U << 11)
 #define PMC_CLAMP_STATUS     0x2CU
 #define GPIO_PB_OFFSET       0x004U      // port B: bank 0, port 1
 #define PINMUX_DAP1_FS       0x124U
@@ -4291,10 +4296,17 @@ STATIC VOID R395AudioTone (BOOLEAN PlayTone) {
            Car[CAR_CLK_SOURCE_D_AUDIO / 4], Pmc[PMC_CLAMP_STATUS / 4]);
     Started = R379ClockOn (CAR_CLK_OUT_ENB_V, CAR_RST_DEVICES_V, CAR_CLK_ENB_V_SET, CAR_RST_DEV_V_SET,
                            CAR_RST_DEV_V_CLR, CLK_V_D_AUDIO_BIT, CAR_CLK_SOURCE_D_AUDIO, 0xC0000000U);
-    if ((Car[CAR_RST_DEVICES_Y / 4] & CLK_Y_APE_BIT) != 0) {
-      Car[CAR_RST_DEV_Y_CLR / 4] = CLK_Y_APE_BIT;
-      gBS->Stall (10);
-    }
+    Car[CAR_CLK_ENB_V_SET / 4] = CLK_V_APB2APE_BIT;      // R455: as coreboot's soc_configure_ape
+    Car[CAR_CLK_ENB_Y_SET / 4] = CLK_Y_APE_BIT;
+    (VOID)Car[CAR_CLK_OUT_ENB_Y / 4];
+    gBS->Stall (10);
+    Car[CAR_RST_DEV_V_CLR / 4] = CLK_V_APB2APE_BIT;
+    Car[CAR_RST_DEV_Y_CLR / 4] = CLK_Y_APE_BIT;
+    (VOID)Car[CAR_RST_DEVICES_Y / 4];
+    gBS->Stall (10);
+    Print (L"R455 audio clocks: apb2ape on=%u reset=%u, ape on=%u reset=%u\r\n",
+           (Car[CAR_CLK_OUT_ENB_V / 4] & CLK_V_APB2APE_BIT) != 0, (Car[CAR_RST_DEVICES_V / 4] & CLK_V_APB2APE_BIT) != 0,
+           (Car[CAR_CLK_OUT_ENB_Y / 4] & CLK_Y_APE_BIT) != 0, (Car[CAR_RST_DEVICES_Y / 4] & CLK_Y_APE_BIT) != 0);
     Print (L"R396 audio after: d_audio %s RST_V=%08x RST_Y=%08x CLK_V=%08x D_AUDIO src=%08x\r\n",
            Started ? L"started" : L"already on", Car[CAR_RST_DEVICES_V / 4], Car[CAR_RST_DEVICES_Y / 4],
            Car[CAR_CLK_OUT_ENB_V / 4], Car[CAR_CLK_SOURCE_D_AUDIO / 4]);

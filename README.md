@@ -12,7 +12,7 @@ This repository is a continuation of
 EDK2 platform package, whose history is kept here). It adds:
 
 - the UEFI changes needed to hand USB, power and the panel over to Windows;
-- the UEFI for hekate (`bl33.bin`) and a touch boot menu;
+- the UEFI for hekate (`bl33.bin`) and its settings screen;
 - notes from bring-up.
 
 The Windows drivers, the control center (SwitchCenter) and the SD tool (SwitchPatcher)
@@ -47,7 +47,7 @@ the UEFI over the air.
 | Feature | How |
 |---|---|
 | Boot to the desktop from microSD | hekate → BL31 → UEFI (`bl33.bin`, R4xxH) → Windows Boot Manager on the SD. The older chain is RCM → coreboot → UEFI |
-| UEFI boot menu (touch) | Since R421. Opened with VOL+ or when nothing boots: Boot Windows, Return to hekate, UEFI settings, Power off |
+| UEFI settings screen (touch and buttons) | Since R453H. Opened with VOL+ during the logo: hardware state, boot options, rotation, brightness, Start Windows, Return to hekate, Power Off. Changes are not saved yet |
 | Windows restart and shutdown | `switchpwrbtn.sys`: restart goes back through hekate to Windows, shutdown powers off. Since 1.0.4.0 it keeps fast startup off so Shut down really powers off |
 | USB host: HS and FS, hubs, keyboard, mouse, storage, RTL8153 Ethernet | UEFI brings XUSB up and leaves it running; Windows inbox `USBXHCI`. Since R389 the DSDT shows XHC0 only when XUSB came up |
 | USB-C hot-plug under Windows (device: VBUS on/off; charger hub: charge + host) | UEFI R378 starts XUSB even with nothing attached; `switchbattery.sys` watches the BM92T |
@@ -57,8 +57,8 @@ the UEFI over the air.
 | Backlight brightness; off when Windows turns the display off | UEFI R376 (PWM0) + `switchfan.sys` + control center |
 | Built-in display (WDDM display driver, rotation) | UEFI R408 (DSDT DISP) + `switchdisplay.sys` |
 | GPU drawing of the screen (experimental, off by default) | UEFI R447H or later (DSDT GPU0 and its interrupts) + `switchgpu.sys` + `switchdisplay.sys`. Bring your own GPU firmware (linux-firmware `nvidia/gm20b`). Turned on under Display in the control center. The GPU powers off after 10 s idle |
-| GPU mode: the whole desktop and Arm64 Vulkan programs drawn on the GPU (experimental, off by default) | `switchdisplay.sys` 1.13.43 or later + `switchgpu.sys` 0.23.13 or later (DXVK and Mesa NVK are in the display driver package) |
-| Joy-Con: on the rails or wireless, as one XInput controller with vibration | `switchjoy.sys` 0.6.0 or later + control center 0.19.0 or later. The left one has not been tested wirelessly yet |
+| GPU mode: the whole desktop, Direct3D 11 programs (Arm64, x64, 32-bit) and Arm64 Vulkan programs drawn on the GPU (experimental, off by default) | `switchdisplay.sys` 1.13.65 or later + `switchgpu.sys` 0.23.20 or later (DXVK and Mesa NVK are in the display driver package) |
+| Joy-Con: on the rails or wireless, as one XInput controller with vibration | `switchjoy.sys` 0.6.3 or later + control center 0.19.0 or later. The left one has not been tested wirelessly yet |
 | Volume buttons | DSDT `ACPI0011` + GPIO driver + inbox `hidinterrupt`; 20 ms debounce since R389 |
 | Power button (display off / lock) | `switchpwrbtn.sys` (MAX77620 EN0) |
 | Battery level, AC, charging | `switchbattery.sys` (MAX17050 + BQ24193) |
@@ -75,7 +75,7 @@ the UEFI over the air.
 
 Not done yet:
 - The rest of sleep. Today the CPU clock drops while the screen is off; deeper CPU idle (`_LPI`) and real standby (modern standby) are not done. Hibernate writes the hibernation file, then restarts and resumes instead of staying off.
-- Drawing most Direct3D programs on the GPU. GPU mode covers the desktop and Arm64 Vulkan programs; other Direct3D programs are still drawn on the CPU.
+- Drawing Direct3D 9, Direct3D 12 and OpenGL programs on the GPU. Steam's own windows and web browsers are still drawn on the CPU.
 - TV output: a check with the official Nintendo dock (tested with third-party hubs and adapters); modes above 1920x1080 (the current link, two lanes at 2.7 Gbps, cannot carry 4K).
 - Joy-Con gyro.
 - Audio limits: the speakers and the headphones are one Windows output ("Speakers") and share one volume, so turn the volume down before plugging headphones in; the codec level is fixed (speakers -18 dB, headphones -24 dB); no microphone.
@@ -89,13 +89,16 @@ Bring your own Windows image and license. This repository does not contain Windo
 
 ## Which UEFI revision
 
-- **Use R449H (the hekate build).** It is attached to the
+- **Use R453H (the hekate build).** It is attached to the
   [Windows-for-Switch-Drivers releases](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)
-  as `bl33-R449H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
+  as `bl33-R453H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
   - R447H: DSDT GPU0 gets the GPU interrupts (stall SPI 157, nonstall SPI 158).
   - R448H: ACPI GTDT Always-on Capability (timers wake the CPU while the screen is off).
   - R449H: with a TV adapter attached the UEFI USB stack is not started, so a restart no longer hangs. USB keyboards and drives do not work in the UEFI screens then.
-  - The trailing "H" marks a hekate build: the R411 work built with `-D SWITCH_HEKATE=1`. The change log per revision is at the top of `Tools/uefi/package-R449H.sh`.
+  - R450H: a landscape logo during startup instead of the log (VOL- shows the log).
+  - R451H: Windows starts as soon as the devices are set up, not after a fixed 45 s.
+  - R453H: the settings screen (VOL+) replaces the touch boot menu.
+  - The trailing "H" marks a hekate build: the R411 work built with `-D SWITCH_HEKATE=1`. The change log per revision is at the top of `Tools/uefi/package-R453H.sh`.
 - The last coreboot build is R411 (`docs/ja/uefi-revisions/`). Only the hekate builds are updated now.
 
 ## Repository layout
@@ -103,11 +106,11 @@ Bring your own Windows image and license. This repository does not contain Windo
 | Path | Contents |
 |---|---|
 | `AcpiTables/`, `Drivers/`, `Library/`, `NintendoSwitch.dsc/.fdf` | The EDK2 package. `Drivers/UsbPowerAuditDxe` does the board bring-up (USB/XUSB, PD and charging, DP Alt Mode, CPU clock, fan, backlight, touch power). |
-| `Application/` | The touch boot menu (SwitchMenuApp). |
+| `Application/` | The settings screen (SwitchMenuApp). |
 | `Firmware/` | Put the XUSB firmware here (not included; see its README). |
 | `patches/edk2/` | One fix for edk2 `XhciDxe`: allocate non-coherent DMA buffers write-combined. |
 | `patches/coreboot/` | Build fixes for [imbushuo/Coreboot](https://github.com/imbushuo/Coreboot) with current toolchains (coreboot chain). |
-| `Tools/uefi/package-R*.sh` | The scripts the tested images were built with (paths are those of the original setup). Current: `package-R449H.sh`. |
+| `Tools/uefi/package-R*.sh` | The scripts the tested images were built with (paths are those of the original setup). Current: `package-R453H.sh`. |
 | `Tools/Bl33/`, `Tools/make-bl33.py` | The small entry stub put in front of the UEFI FD for hekate, and the script that builds `bl33.bin`. |
 | `Tools/rcm-mac/` | Sending the payload from macOS with shofel2 (coreboot chain). |
 | `windows/` | Setup helpers: the login fix and the driver inventory script. The drivers themselves are in [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers). |
@@ -119,7 +122,7 @@ Bring your own Windows image and license. This repository does not contain Windo
 1. Check out edk2 `edk2-stable202102`. Apply `patches/edk2/*.patch` (`patch -p1`).
 2. Put this repository at `edk2/NintendoSwitchPkg`.
 3. Build `NintendoSwitchPkg/NintendoSwitch.dsc` for AARCH64 with GCC5. Add `-D SWITCH_HEKATE=1` for the hekate build.
-4. **For hekate:** build `bl33.bin` with `Tools/make-bl33.py`, which puts the `Tools/Bl33` stub in front of `TEGRA210_EFI.fd`. `Tools/uefi/package-R449H.sh` shows the exact commands.
+4. **For hekate:** build `bl33.bin` with `Tools/make-bl33.py`, which puts the `Tools/Bl33` stub in front of `TEGRA210_EFI.fd`. `Tools/uefi/package-R453H.sh` shows the exact commands.
    - On the SD's ESP, put `switchroot/switchwoa/bl33.bin` and `switchroot/switchwoa/bl31.bin`. `bl31.bin` (ARM Trusted Firmware) is not distributed; bring your own.
    - Add an entry with `l4t=1`, `boot_prefixes=switchroot/switchwoa/` and `id=SWOAHKT` to hekate's `bootloader/hekate_ipl.ini`. SwitchPatcher does this for you.
 5. **For coreboot:** wrap `TEGRA210_EFI.fd` as an ELF payload and add it to a coreboot ROM built from imbushuo/Coreboot (with `patches/coreboot`), as `fallback/payload`.

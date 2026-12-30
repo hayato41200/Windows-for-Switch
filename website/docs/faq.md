@@ -42,7 +42,7 @@ For other codes such as `0xD1…` and `0xD2…`, please report them with a photo
 
 ### Windows doesn't start and I want to go back to hekate
 
-Press Volume Up while the logo is on the screen. The UEFI settings screen opens, and you can return to hekate or power off from there.
+Press Volume Up while the logo is on the screen. The [UEFI settings screen](./uefi-settings.md) opens, and you can return to hekate or power off from there.
 
 ### It no longer starts after turning on GPU mode
 
@@ -82,7 +82,7 @@ Update the battery driver to 1.0.0.14 or later. It fixes charging that stayed we
 
 Update SwitchCenter to 0.19.1 or later first. Replacing an old battery driver by hand can hang the restart.
 
-### The battery page in the UEFI shows "Not known"
+### The battery page in the UEFI shows "Not known" {#battery-not-known}
 
 The battery was unplugged at some point, and its meter chip lost its setup. The battery is not broken, and the charge is still shown. Starting the original Switch OS once should bring the setup back, but this has not been checked yet.
 

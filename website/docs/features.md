@@ -14,7 +14,7 @@
 | Battery level, charging, fan, CPU clock | Works |
 | Updates from the control center | Works for the drivers, the UEFI and the control center |
 | Drawing the desktop and Direct3D 9 to 11, OpenGL and Vulkan programs on the GPU | Experimental, off by default. Heavy games are too slow to play. [What has been checked](./internals/gpu.md#apis) |
-| UEFI settings screen | Works. Press Volume Up during startup. It also shows the state of each device, the battery and the startup log. Changes are not saved yet |
+| [UEFI settings screen](./uefi-settings.md) | Works. Press Volume Up during startup. It also shows the state of each device, the battery and the startup log. Changes are not saved yet |
 
 ## What doesn't work yet
 

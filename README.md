@@ -47,7 +47,7 @@ the UEFI over the air.
 | Feature | How |
 |---|---|
 | Boot to the desktop from microSD | hekate → BL31 → UEFI (`bl33.bin`, R4xxH) → Windows Boot Manager on the SD. The older chain is RCM → coreboot → UEFI |
-| UEFI settings screen (touch and buttons) | Since R453H. Opened with VOL+ during the logo: hardware state, boot options, rotation, brightness, Start Windows, Return to hekate, Power Off. Since R456H also Devices, Battery and Log pages. Changes are not saved yet |
+| [UEFI settings screen](https://hayato41200.github.io/Windows-for-Switch/uefi-settings) (touch and buttons) | Since R453H. Opened with VOL+ during the logo: hardware state, boot options, rotation, brightness, Start Windows, Return to hekate, Power Off. Since R456H also Devices, Battery and Log pages. Changes are not saved yet |
 | Windows restart and shutdown | `switchpwrbtn.sys`: restart goes back through hekate to Windows, shutdown powers off. Since 1.0.4.0 it keeps fast startup off so Shut down really powers off |
 | USB host: HS and FS, hubs, keyboard, mouse, storage, RTL8153 Ethernet | UEFI brings XUSB up and leaves it running; Windows inbox `USBXHCI`. Since R389 the DSDT shows XHC0 only when XUSB came up |
 | USB-C hot-plug under Windows (device: VBUS on/off; charger hub: charge + host) | UEFI R378 starts XUSB even with nothing attached; `switchbattery.sys` watches the BM92T |

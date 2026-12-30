@@ -104,8 +104,8 @@ The first start takes a while, so charge the battery well beforehand.
 
 1. Open the **control center (SwitchCenter)**. It starts when you sign in.
 2. On the "Drivers" page, check that nothing is missing.
-3. Press "Check for updates". Install any updates and restart. If there is an update for the control center, install it first and check again.
-4. Connect to Wi-Fi.
+3. Connect to Wi-Fi. Updates need the internet. If Wi-Fi is missing, see the [FAQ](./faq.md).
+4. Press "Check for updates". Install any updates and restart. If there is an update for the control center, install it first and check again.
 
 Later updates, including the UEFI, come from the same page.
 

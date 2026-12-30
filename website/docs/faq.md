@@ -12,7 +12,7 @@ This project does not write to the console's eMMC. What gets erased is the micro
 
 ### Can I play PC games on it?
 
-Some light ones. With GPU mode on, Direct3D 11 games are drawn on the GPU, including 32-bit ones.
+Some light ones. With GPU mode on, games are drawn on the GPU, including 32-bit ones, but not Direct3D 12 games. So far, only Direct3D 11 games have been tried.
 
 The games tried so far and their speed are on the [GPU page](./internals/gpu.md#games). The console has 4 GB of memory, so loading can take very long. Games with anti-cheat may not run.
 
@@ -82,6 +82,10 @@ Update the battery driver to 1.0.0.14 or later. It fixes charging that stayed we
 
 Update SwitchCenter to 0.19.1 or later first. Replacing an old battery driver by hand can hang the restart.
 
+### The battery page in the UEFI shows "Not known"
+
+The battery was unplugged at some point, and its meter chip lost its setup. The battery is not broken, and the charge is still shown. Starting the original Switch OS once should bring the setup back, but this has not been checked yet.
+
 ### My Joy-Con stopped working on the original Switch OS
 
 After pairing a Joy-Con with Windows, attach it to the rail once while the original OS is running.
@@ -96,7 +100,7 @@ You need a USB-C hub or adapter that supports DisplayPort Alt Mode. Nintendo's o
 
 ### Games are slow
 
-With GPU mode off, the CPU draws them. With it on, Direct3D 11 games use the GPU, but heavy 3D games are still too slow to play. Try lower graphics settings and a lower resolution.
+With GPU mode off, the CPU draws them. With it on, games use the GPU (not Direct3D 12 ones), but heavy 3D games are still too slow to play. Try lower graphics settings and a lower resolution.
 
 ### Task Manager doesn't show the GPU
 

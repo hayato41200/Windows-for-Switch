@@ -111,7 +111,7 @@ Later updates, including the UEFI, come from the same page.
 
 ## Try GPU mode (optional)
 
-This experimental mode draws the desktop and Direct3D 11 games on the GPU. A blue screen or a frozen screen is possible now and then, so save your work first.
+This experimental mode draws the desktop and most programs and games (not Direct3D 12) on the GPU. A blue screen or a frozen screen is possible now and then, so save your work first.
 
 1. Make sure the GPU firmware (`nvidia/gm20b`) is installed.
 2. On SwitchCenter's "Display" page, turn on "Draw the screen with the GPU" and "GPU mode (experimental)".

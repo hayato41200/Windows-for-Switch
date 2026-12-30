@@ -39,7 +39,7 @@ English: [README.md](README.md)
 | 機能 | 実現方法 |
 |---|---|
 | microSD からデスクトップまで起動 | hekate → BL31 → UEFI（`bl33.bin`、R4xxH）→ SD 上の Windows Boot Manager。以前の経路は RCM → coreboot → UEFI |
-| UEFI の設定画面（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。R456H（次のリリース）で、Devices（機器）、Battery（電池）、Log（記録）のページが増える。変えた内容はまだ保存されない |
+| UEFI の設定画面（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。R456H から、Devices（機器）、Battery（電池）、Log（記録）のページもある。変えた内容はまだ保存されない |
 | Windows の再起動とシャットダウン | `switchpwrbtn.sys`。再起動すると hekate を通って Windows に戻り、シャットダウンすると電源が切れる。1.0.4.0 から、高速スタートアップを切っておき、シャットダウンで確実に電源が切れる |
 | USB ホスト（HS/FS）: ハブ、キーボード、マウス、ストレージ、RTL8153 の有線 LAN | UEFI が XUSB を起動したまま引き渡し、Windows 標準の `USBXHCI` が動かす。R389 から、XUSB を起動できたときだけ DSDT の XHC0 を Windows に見せる |
 | Windows の起動後の USB-C の抜き差し（機器なら 5V を出す・止める。充電器付きのハブなら充電 + ホスト） | UEFI R378 が、何もつながっていなくても XUSB を起動する。`switchbattery.sys` が BM92T を見張る |
@@ -49,7 +49,7 @@ English: [README.md](README.md)
 | 画面の明るさ。Windows が画面を消すとバックライトも消える | UEFI R376（PWM0、R389 で PWM のクロックの選び方も直した）+ `switchfan.sys` + コントロールセンター |
 | 内蔵の画面（WDDM の表示ドライバー、回転） | UEFI R408（DSDT の DISP）+ `switchdisplay.sys` |
 | GPU で画面を描く（実験的、初期状態はオフ） | UEFI R447H 以降（DSDT の GPU0 と割り込み）+ `switchgpu.sys` + `switchdisplay.sys`。GPU のファームウェア（linux-firmware の `nvidia/gm20b`）は各自で用意する。コントロールセンターの「画面」でオンにする。GPU を 10 秒使わないと電源を切る |
-| GPU モード: デスクトップ全体、Direct3D 11 のアプリ（ARM64、x64、32 ビット）、ARM64 の Vulkan のアプリを GPU で描く（実験的、初期状態はオフ） | `switchdisplay.sys` 1.13.65 以降 + `switchgpu.sys` 0.23.20 以降（DXVK と Mesa の NVK は画面のドライバーに入っている） |
+| GPU モード: デスクトップ全体、Direct3D 9・10・11、OpenGL、Vulkan のアプリ（ARM64、x64、32 ビット）を GPU で描く（実験的、初期状態はオフ）。Direct3D 9・10 と Vulkan は、テスト用のプログラムでだけ確認 | `switchdisplay.sys` 1.13.74 以降 + `switchgpu.sys` 0.23.22 以降（DXVK と Mesa の NVK・Zink は画面のドライバーに入っている） |
 | Joy-Con: レールでもワイヤレスでも、左右で 1 つの XInput コントローラーになる。振動あり | `switchjoy.sys` 0.6.3 以降 + コントロールセンター 0.19.0 以降。左のワイヤレスはまだ試していない |
 | 音量ボタン | DSDT の `ACPI0011` + GPIO ドライバー + Windows 標準の `hidinterrupt`。R389 から debounce 20 ms で、1回押すと1段だけ変わる |
 | 電源ボタン（画面オフ、ロック） | `switchpwrbtn.sys`（MAX77620 の EN0） |
@@ -67,7 +67,7 @@ English: [README.md](README.md)
 
 **まだできないこと:**
 - スリープの続き。今は、画面を消すと CPU のクロックを下げるところまで。CPU を深く休ませること（`_LPI`）と、本当のスタンバイ（モダンスタンバイ）はまだ。「休止状態」を選ぶと、休止ファイルを書いたあと起動し直して復帰する（電源は切れたままにならない）。
-- Direct3D 9 と 12、OpenGL のアプリを GPU で描くこと。Steam の画面とブラウザーも、まだ CPU で描く。
+- Direct3D 12 と、Direct3D 8 以前のアプリを GPU で描くこと。Steam の画面とブラウザーも、まだ CPU で描く。
 - テレビ出力で足りないところ:
   - Nintendo 純正のドックでの確認（市販のハブとアダプターで確認した）。
   - 1920x1080 より大きい解像度（今のリンク、2 レーン・2.7 Gbps では 4K は送れない）。
@@ -86,14 +86,14 @@ Windows のイメージとライセンスは、各自で用意してください
 
 ## どの版の UEFI を使うか
 
-- **今使う版は R453H（hekate から起動する版）です。** [Windows-for-Switch-Drivers のリリース](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)に `bl33-R453H.bin` として付いています。SwitchPatcher が SD に入れ、コントロールセンターから更新できます。
+- **今使う版は R456H（hekate から起動する版）です。** [Windows-for-Switch-Drivers のリリース](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)に `bl33-R456H.bin` として付いています。SwitchPatcher が SD に入れ、コントロールセンターから更新できます。
   - R447H: DSDT の GPU0 に、GPU の割り込み（stall: SPI 157、nonstall: SPI 158）を足した。
   - R448H: ACPI の GTDT に Always-on Capability を足した（画面を消している間もタイマーで CPU が起きる）。
   - R449H: TV のアダプターを挿したまま再起動すると UEFI で止まる問題を直した。このときは UEFI の USB を始めないので、UEFI の画面で USB のキーボードや USB メモリは使えない。
   - R450H: 起動中に、ログの代わりに横向きのロゴを出す（音量 - でログを表示）。
   - R451H: 45 秒待たずに、機器の準備ができたらすぐ Windows を起動する。
   - R453H: タッチの起動メニューを、設定画面（音量 +）に置き換えた。
-  - R456H（次のリリース）: 設定画面に Devices、Battery、Log のページを足した。電池を外したあとは、残量を電圧から求め、分からない値は出さない。
+  - R456H: 設定画面に Devices、Battery、Log のページを足した。電池を外したあとは、残量を電圧から求め、分からない値は出さない。
   - 名前の最後の「H」は、hekate から起動する版の印です。R411 までの内容をもとに、`-D SWITCH_HEKATE=1` でビルドしています。版ごとの変更は `Tools/uefi/package-R456H.sh` の先頭に書いています。
 - coreboot から起動する版の最後は R411 です（`docs/ja/uefi-revisions/`）。今は hekate の版だけを更新しています。
 

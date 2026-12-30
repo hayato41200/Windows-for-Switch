@@ -28,7 +28,7 @@ In GPU mode, the desktop reaches the screen in this order:
 
 This project adds the pieces around them: `swrumd.dll` connects them to Windows, `switchgpu.sys` runs the GPU, and `switchdisplay.sys` shows the result. NVK also has changes to make it work on Windows with `switchgpu`.
 
-Vulkan programs skip steps 1 to 3 and start at NVK.
+Vulkan programs skip steps 1 to 3 and start at NVK. OpenGL programs go through [Zink](https://docs.mesa3d.org/drivers/zink.html) (also part of Mesa), which turns OpenGL into Vulkan, and then NVK.
 
 ## Waking the GPU
 
@@ -50,17 +50,22 @@ GPU mode is experimental, so there are ways back:
 - **The GPU stops responding:** the driver notices within a few seconds and restarts the GPU
 - **Windows can't start in GPU mode:** a start only counts as successful after 90 seconds. If Windows stops before that, the next start goes back to the usual drawing
 
-## What uses the GPU today
+## What uses the GPU today {#apis}
 
 | What is drawn | Drawn by |
 |---|---|
 | Desktop and Explorer | GPU |
-| Arm64 Vulkan programs | GPU |
-| Direct3D 11 programs and games (Arm64, x64, 32-bit) | GPU |
+| Direct3D 11 programs and games | GPU. Checked with benchmarks and games |
+| OpenGL programs (up to 4.5) | GPU. Checked with test programs and CrystalMark Retro |
+| Direct3D 9, Direct3D 10 and Vulkan (up to 1.3) programs | GPU. Checked with test programs only |
 | Steam's own windows, browsers such as Edge | CPU |
-| Direct3D 9 and 12, OpenGL | Not supported on the GPU |
+| Direct3D 12, Direct3D 8 and older | Not supported on the GPU |
 
-Direct3D 11 programs use the GPU since drivers-2026.12.29. x64 and 32-bit programs have their own `swrumd.dll`, DXVK and NVK. Direct3D 10 has not been checked yet.
+This is for Arm64, x64 and 32-bit programs; each kind has its own copy of these parts. Direct3D 11 uses the GPU since drivers-2026.12.29, the others since drivers-2026.12.30.
+
+If a program does not work, please [report it](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues) with its name, its kind (Arm64, x64 or 32-bit), what happens and the driver version.
+
+Known problem: old OpenGL programs that draw thousands of single polygons one by one are very slow.
 
 ### Games tried so far {#games}
 

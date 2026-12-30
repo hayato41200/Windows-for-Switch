@@ -47,7 +47,7 @@ the UEFI over the air.
 | Feature | How |
 |---|---|
 | Boot to the desktop from microSD | hekate → BL31 → UEFI (`bl33.bin`, R4xxH) → Windows Boot Manager on the SD. The older chain is RCM → coreboot → UEFI |
-| UEFI settings screen (touch and buttons) | Since R453H. Opened with VOL+ during the logo: hardware state, boot options, rotation, brightness, Start Windows, Return to hekate, Power Off. R456H (next release) adds Devices, Battery and Log pages. Changes are not saved yet |
+| UEFI settings screen (touch and buttons) | Since R453H. Opened with VOL+ during the logo: hardware state, boot options, rotation, brightness, Start Windows, Return to hekate, Power Off. Since R456H also Devices, Battery and Log pages. Changes are not saved yet |
 | Windows restart and shutdown | `switchpwrbtn.sys`: restart goes back through hekate to Windows, shutdown powers off. Since 1.0.4.0 it keeps fast startup off so Shut down really powers off |
 | USB host: HS and FS, hubs, keyboard, mouse, storage, RTL8153 Ethernet | UEFI brings XUSB up and leaves it running; Windows inbox `USBXHCI`. Since R389 the DSDT shows XHC0 only when XUSB came up |
 | USB-C hot-plug under Windows (device: VBUS on/off; charger hub: charge + host) | UEFI R378 starts XUSB even with nothing attached; `switchbattery.sys` watches the BM92T |
@@ -57,7 +57,7 @@ the UEFI over the air.
 | Backlight brightness; off when Windows turns the display off | UEFI R376 (PWM0) + `switchfan.sys` + control center |
 | Built-in display (WDDM display driver, rotation) | UEFI R408 (DSDT DISP) + `switchdisplay.sys` |
 | GPU drawing of the screen (experimental, off by default) | UEFI R447H or later (DSDT GPU0 and its interrupts) + `switchgpu.sys` + `switchdisplay.sys`. Bring your own GPU firmware (linux-firmware `nvidia/gm20b`). Turned on under Display in the control center. The GPU powers off after 10 s idle |
-| GPU mode: the whole desktop, Direct3D 11 programs (Arm64, x64, 32-bit) and Arm64 Vulkan programs drawn on the GPU (experimental, off by default) | `switchdisplay.sys` 1.13.65 or later + `switchgpu.sys` 0.23.20 or later (DXVK and Mesa NVK are in the display driver package) |
+| GPU mode: the whole desktop, Direct3D 9, 10 and 11, OpenGL and Vulkan programs (Arm64, x64, 32-bit) drawn on the GPU (experimental, off by default). Direct3D 9 and 10 and Vulkan are checked with test programs only | `switchdisplay.sys` 1.13.74 or later + `switchgpu.sys` 0.23.22 or later (DXVK, Mesa NVK and Zink are in the display driver package) |
 | Joy-Con: on the rails or wireless, as one XInput controller with vibration | `switchjoy.sys` 0.6.3 or later + control center 0.19.0 or later. The left one has not been tested wirelessly yet |
 | Volume buttons | DSDT `ACPI0011` + GPIO driver + inbox `hidinterrupt`; 20 ms debounce since R389 |
 | Power button (display off / lock) | `switchpwrbtn.sys` (MAX77620 EN0) |
@@ -75,7 +75,7 @@ the UEFI over the air.
 
 Not done yet:
 - The rest of sleep. Today the CPU clock drops while the screen is off; deeper CPU idle (`_LPI`) and real standby (modern standby) are not done. Hibernate writes the hibernation file, then restarts and resumes instead of staying off.
-- Drawing Direct3D 9, Direct3D 12 and OpenGL programs on the GPU. Steam's own windows and web browsers are still drawn on the CPU.
+- Drawing Direct3D 12 programs, and Direct3D 8 and older ones, on the GPU. Steam's own windows and web browsers are still drawn on the CPU.
 - TV output: a check with the official Nintendo dock (tested with third-party hubs and adapters); modes above 1920x1080 (the current link, two lanes at 2.7 Gbps, cannot carry 4K).
 - Joy-Con gyro.
 - Audio limits: the speakers and the headphones are one Windows output ("Speakers") and share one volume, so turn the volume down before plugging headphones in; the codec level is fixed (speakers -18 dB, headphones -24 dB); no microphone.
@@ -89,16 +89,16 @@ Bring your own Windows image and license. This repository does not contain Windo
 
 ## Which UEFI revision
 
-- **Use R453H (the hekate build).** It is attached to the
+- **Use R456H (the hekate build).** It is attached to the
   [Windows-for-Switch-Drivers releases](https://github.com/hayato41200/Windows-for-Switch-Drivers/releases)
-  as `bl33-R453H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
+  as `bl33-R456H.bin`; SwitchPatcher puts it on the SD and the control center updates it.
   - R447H: DSDT GPU0 gets the GPU interrupts (stall SPI 157, nonstall SPI 158).
   - R448H: ACPI GTDT Always-on Capability (timers wake the CPU while the screen is off).
   - R449H: with a TV adapter attached the UEFI USB stack is not started, so a restart no longer hangs. USB keyboards and drives do not work in the UEFI screens then.
   - R450H: a landscape logo during startup instead of the log (VOL- shows the log).
   - R451H: Windows starts as soon as the devices are set up, not after a fixed 45 s.
   - R453H: the settings screen (VOL+) replaces the touch boot menu.
-  - R456H (next release): Devices, Battery and Log pages in the settings screen. After the battery was unplugged, its charge comes from the voltage and unknown values are not shown.
+  - R456H: Devices, Battery and Log pages in the settings screen. After the battery was unplugged, its charge comes from the voltage and unknown values are not shown.
   - The trailing "H" marks a hekate build: the R411 work built with `-D SWITCH_HEKATE=1`. The change log per revision is at the top of `Tools/uefi/package-R456H.sh`.
 - The last coreboot build is R411 (`docs/ja/uefi-revisions/`). Only the hekate builds are updated now.
 

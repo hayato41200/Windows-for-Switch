@@ -28,7 +28,7 @@ GPU モードでは、デスクトップの絵がこの順番で画面まで届�
 
 このプロジェクトで作ったのは、Windows とつなぐ `swrumd.dll`、GPU を動かす `switchgpu.sys`、画面に出す `switchdisplay.sys` です。NVK にも、Windows と `switchgpu` で動かすための修正を入れています。
 
-Vulkan のアプリは、3 までを飛ばして NVK から始まります。
+Vulkan のアプリは、3 までを飛ばして NVK から始まります。OpenGL のアプリは、[Zink](https://docs.mesa3d.org/drivers/zink.html)（これも Mesa の一部）が Vulkan の命令に直してから、NVK に進みます。
 
 ## GPU を起こす
 
@@ -50,17 +50,22 @@ Windows が GPU に命令を送れるようになるまでに、`switchgpu` は�
 - **GPU が返事をしなくなったとき:** ドライバーが数秒で気付き、GPU を動かし直す
 - **GPU モードで起動できなかったとき:** 起動から 90 秒動き続けるまでは「まだ成功していない」と記録しておく。その前に止まったら、次の起動で元の表示に戻る
 
-## 今できること、できないこと
+## 今できること、できないこと {#apis}
 
 | 描くもの | どこで描くか |
 |---|---|
 | デスクトップ、エクスプローラー | GPU |
-| Arm64 の Vulkan のアプリ | GPU |
-| Direct3D 11 のアプリやゲーム（Arm64、x64、32 ビット） | GPU |
+| Direct3D 11 のアプリやゲーム | GPU。ベンチとゲームで確認 |
+| OpenGL のアプリ（4.5 まで） | GPU。テスト用のプログラムと CrystalMark Retro で確認 |
+| Direct3D 9・10 と Vulkan（1.3 まで）のアプリ | GPU。テスト用のプログラムでだけ確認 |
 | Steam の画面、Edge などのブラウザー | CPU |
-| Direct3D 9 と 12、OpenGL | GPU では動かない |
+| Direct3D 12、Direct3D 8 以前 | GPU では動かない |
 
-Direct3D 11 のアプリは、drivers-2026.12.29 から GPU で描いています。x64 と 32 ビットのアプリにも、それぞれ専用の `swrumd.dll`、DXVK、NVK を用意しました。Direct3D 10 は、まだ確かめていません。
+Arm64、x64、32 ビットのアプリが対象で、それぞれ専用の部品を用意しています。Direct3D 11 は drivers-2026.12.29 から、ほかは drivers-2026.12.30 から GPU で描いています。
+
+動かないアプリがあれば、アプリの名前、種類（Arm64、x64、32 ビット）、起きたこと、ドライバーのバージョンを書いて、[報告](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues)してもらえると助かります。
+
+分かっている問題: 細かい図形を 1 枚ずつ大量に描く古い作りの OpenGL アプリは、とても遅くなります。
 
 ### 試したゲーム {#games}
 

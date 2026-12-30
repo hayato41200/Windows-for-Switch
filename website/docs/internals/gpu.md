@@ -57,7 +57,8 @@ GPU mode is experimental, so there are ways back:
 | Desktop and Explorer | GPU |
 | Direct3D 11 programs and games | GPU. Checked with benchmarks and games |
 | OpenGL programs (up to 4.5) | GPU. Checked with test programs and CrystalMark Retro |
-| Direct3D 9, Direct3D 10 and Vulkan (up to 1.3) programs | GPU. Checked with test programs only |
+| Vulkan programs (up to 1.3) | GPU. Checked with test programs and three PSP games in PPSSPP |
+| Direct3D 9 and Direct3D 10 programs | GPU. Checked with test programs only |
 | Steam's own windows, browsers such as Edge | CPU |
 | Direct3D 12, Direct3D 8 and older | Not supported on the GPU |
 
@@ -75,6 +76,20 @@ Known problem: old OpenGL programs that draw thousands of single polygons one by
 | Human: Fall Flat (32-bit) | About 18 fps on the title screen with lowered graphics |
 | osu! | Menus and song selection checked, playing not yet |
 | SHRED A BILLION | Drawn correctly, but at about 3 fps, too slow to play |
+
+#### PSP games in PPSSPP {#ppsspp}
+
+Tried with the Arm64 version of [PPSSPP](https://www.ppsspp.org/) 2.0.1, Vulkan and the original resolution (1x).
+
+| Game | Result |
+|---|---|
+| Final Fantasy II | Full speed (60 fps) in the movie, title and a battle |
+| Monster Hunter Portable 2nd G | Full speed (30 fps) in the village. Hunting has not been measured yet |
+| Gran Turismo | About 65% speed in a race. With frame skipping, almost full speed, drawing about 30 fps |
+
+The Arm64 version is the better choice: the x64 version ran at about 50 to 90% speed on the PSP's home menu, where the Arm64 version ran at full speed.
+
+### Low memory {#memory}
 
 When a game needs more memory than there is, large textures are loaded at a lower resolution.
 

@@ -45,6 +45,7 @@
 #include <Protocol/AbsolutePointer.h>
 #include <Protocol/SimpleFileSystem.h>
 #include <Protocol/BlockIo.h>
+#include <Protocol/UsbIo.h>
 #include <Protocol/SwitchSplash.h>
 #include <Protocol/SwitchBringUp.h>
 #include <Guid/FileInfo.h>
@@ -57,6 +58,9 @@
 // ---------------------------------------------------------------- constants
 
 #define COLOR_WARN      0x00FFC857
+#define LOG_SIZE        0x10000       // characters, all that SwitchSplashDxe keeps
+
+STATIC_ASSERT (MENU_DEVICES == BringUpCount, "Devices page and SwitchBringUp.h differ");
 
 // Keep in sync with Drivers/SwitchTouchDxe (SWITCH_TOUCH_DEVICE_GUID).
 STATIC EFI_GUID  mTouchDeviceGuid = { 0x3c7f2b90, 0x6d1e, 0x4a58, { 0xb2, 0x47, 0x91, 0x0c, 0xe5, 0x3a, 0x7d, 0x66 } };
@@ -107,6 +111,7 @@ STATIC CHAR16                          mStatus[128];
 STATIC UINT16                          mBootNumber[MENU_MAX_BOOT];   // Boot#### of the listed options
 STATIC UINTN                           mWindows;      // index in the list, or MENU_MAX_BOOT
 STATIC BOOLEAN                         mTouching;
+STATIC CHAR16                          *mLog;         // copy of the boot log
 
 // ---------------------------------------------------------------- drawing
 
@@ -637,6 +642,77 @@ SetMode (
   mView.Focus    = Advanced ? (UINTN)ActTab0 : (UINTN)ActStartWindows;
 }
 
+// The text log of this start, kept by Drivers/SwitchSplashDxe.
+STATIC
+VOID
+ReadLog (
+  VOID
+  )
+{
+  SWITCH_SPLASH_PROTOCOL  *Splash;
+
+  if (mLog == NULL) {
+    mLog = AllocatePool (LOG_SIZE * sizeof (CHAR16));
+  }
+  if ((mLog != NULL) && !EFI_ERROR (gBS->LocateProtocol (&gSwitchSplashProtocolGuid, NULL, (VOID **)&Splash))) {
+    mView.LogLength = Splash->GetLog (mLog, LOG_SIZE);
+    mView.Log       = mLog;
+  }
+  mView.LogProblems = FALSE;
+  MenuLogIndex (&mView);
+}
+
+// USB devices, hubs included: a device has one UsbIo per interface.
+STATIC
+UINTN
+UsbDevices (
+  VOID
+  )
+{
+  EFI_HANDLE                *Handles;
+  UINTN                     Count, Index, Found = 0;
+  EFI_DEVICE_PATH_PROTOCOL  *Path, *Last;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiUsbIoProtocolGuid, NULL, &Count, &Handles))) {
+    return 0;
+  }
+  for (Index = 0; Index < Count; Index++) {
+    Last = NULL;
+    for (Path = DevicePathFromHandle (Handles[Index]); (Path != NULL) && !IsDevicePathEnd (Path); Path = NextDevicePathNode (Path)) {
+      Last = Path;
+    }
+    if ((Last != NULL) && (DevicePathType (Last) == MESSAGING_DEVICE_PATH) && (DevicePathSubType (Last) == MSG_USB_DP) &&
+        (((USB_DEVICE_PATH *)Last)->InterfaceNumber == 0)) {
+      Found++;
+    }
+  }
+  FreePool (Handles);
+  return Found;
+}
+
+STATIC
+VOID
+ReadDevices (
+  VOID
+  )
+{
+  SWITCH_BRING_UP_PROTOCOL  *BringUp;
+  UINTN                     K, Usb;
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchBringUpProtocolGuid, NULL, (VOID **)&BringUp))) {
+    return;
+  }
+  for (K = 0; K < MENU_DEVICES; K++) {
+    mView.DeviceState[K] = (UINT8)BringUp->Result[K].State;
+    StrCpyS (mView.DeviceDetail[K], MENU_DETAIL, BringUp->Result[K].Detail);
+  }
+  if (BringUp->Result[BringUpUsb].State == BringUpReady) {
+    Usb = UsbDevices ();
+    UnicodeSPrint (mView.DeviceDetail[BringUpUsb], sizeof (mView.DeviceDetail[BringUpUsb]), L"%s; %u USB device%s now",
+                   BringUp->Result[BringUpUsb].Detail, (UINT32)Usb, (Usb == 1) ? L"" : L"s");
+  }
+}
+
 STATIC
 VOID
 Activate (
@@ -648,6 +724,11 @@ Activate (
     BootOption (Action - ActBoot0);
   } else if ((Action >= ActTab0) && (Action < ActTab0 + TabCount)) {
     mView.Tab = Action - ActTab0;
+    if (mView.Tab == TabLog) {
+      ReadLog ();
+    } else if (mView.Tab == TabDevices) {
+      ReadDevices ();
+    }
     return;
   }
   switch (Action) {
@@ -657,6 +738,14 @@ Activate (
     case ActBootManager:  OpenBootManager ();                          break;
     case ActShell:        OpenShell ();                                break;
     case ActMode:         SetMode (!mView.Advanced);                   return;
+    case ActLogOlder:
+    case ActLogNewer:
+    case ActLogFirst:
+    case ActLogLast:      MenuLogMove (&mView, Action);                return;
+    case ActLogFilter:
+      mView.LogProblems = !mView.LogProblems;
+      MenuLogIndex (&mView);
+      return;
     case ActRotate:       SetRotation (mRotation ^ 1);                 break;
     case ActRotate0:      SetRotation (0);                             break;
     case ActRotate180:    SetRotation (1);                             break;
@@ -901,6 +990,9 @@ SwitchMenuMain (
   gBS->CloseEvent (Timer);
   FreePool (mFb);
   FreePool (mCanvas);
+  if (mLog != NULL) {
+    FreePool (mLog);
+  }
   if (mBackground != NULL) {
     FreePool (mBackground);
   }

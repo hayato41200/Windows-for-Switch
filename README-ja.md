@@ -39,7 +39,7 @@ English: [README.md](README.md)
 | 機能 | 実現方法 |
 |---|---|
 | microSD からデスクトップまで起動 | hekate → BL31 → UEFI（`bl33.bin`、R4xxH）→ SD 上の Windows Boot Manager。以前の経路は RCM → coreboot → UEFI |
-| UEFI の設定画面（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。変えた内容はまだ保存されない |
+| UEFI の設定画面（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。R456H（次のリリース）で、Devices（機器）、Battery（電池）、Log（記録）のページが増える。変えた内容はまだ保存されない |
 | Windows の再起動とシャットダウン | `switchpwrbtn.sys`。再起動すると hekate を通って Windows に戻り、シャットダウンすると電源が切れる。1.0.4.0 から、高速スタートアップを切っておき、シャットダウンで確実に電源が切れる |
 | USB ホスト（HS/FS）: ハブ、キーボード、マウス、ストレージ、RTL8153 の有線 LAN | UEFI が XUSB を起動したまま引き渡し、Windows 標準の `USBXHCI` が動かす。R389 から、XUSB を起動できたときだけ DSDT の XHC0 を Windows に見せる |
 | Windows の起動後の USB-C の抜き差し（機器なら 5V を出す・止める。充電器付きのハブなら充電 + ホスト） | UEFI R378 が、何もつながっていなくても XUSB を起動する。`switchbattery.sys` が BM92T を見張る |
@@ -93,7 +93,8 @@ Windows のイメージとライセンスは、各自で用意してください
   - R450H: 起動中に、ログの代わりに横向きのロゴを出す（音量 - でログを表示）。
   - R451H: 45 秒待たずに、機器の準備ができたらすぐ Windows を起動する。
   - R453H: タッチの起動メニューを、設定画面（音量 +）に置き換えた。
-  - 名前の最後の「H」は、hekate から起動する版の印です。R411 までの内容をもとに、`-D SWITCH_HEKATE=1` でビルドしています。版ごとの変更は `Tools/uefi/package-R453H.sh` の先頭に書いています。
+  - R456H（次のリリース）: 設定画面に Devices、Battery、Log のページを足した。電池を外したあとは、残量を電圧から求め、分からない値は出さない。
+  - 名前の最後の「H」は、hekate から起動する版の印です。R411 までの内容をもとに、`-D SWITCH_HEKATE=1` でビルドしています。版ごとの変更は `Tools/uefi/package-R456H.sh` の先頭に書いています。
 - coreboot から起動する版の最後は R411 です（`docs/ja/uefi-revisions/`）。今は hekate の版だけを更新しています。
 
 ## フォルダーの構成
@@ -105,7 +106,7 @@ Windows のイメージとライセンスは、各自で用意してください
 | `Firmware/` | XUSB のファームウェアを置く場所。リポジトリには入っていない（README を参照）。 |
 | `patches/edk2/` | edk2 の `XhciDxe` の修正。非コヒーレントな DMA バッファを write-combine で確保する。 |
 | `patches/coreboot/` | [imbushuo/Coreboot](https://github.com/imbushuo/Coreboot) を、今のツールでビルドするための修正（coreboot から起動するとき）。 |
-| `Tools/uefi/package-R*.sh` | 試験済みのイメージを作ったスクリプト（パスは元の環境のもの）。今使う版は `package-R453H.sh`。 |
+| `Tools/uefi/package-R*.sh` | 試験済みのイメージを作ったスクリプト（パスは元の環境のもの）。今使う版は `package-R456H.sh`。 |
 | `Tools/Bl33/` | hekate から起動するときに、UEFI の FD の前に付ける小さな入口。 |
 | `Tools/rcm-mac/` | macOS から shofel2 でペイロードを送る手順（coreboot から起動するとき）。 |
 | `windows/` | Windows を用意するときの道具（ログインの修正、ドライバーの棚卸し）。ドライバー本体は [Windows-for-Switch-Drivers](https://github.com/hayato41200/Windows-for-Switch-Drivers) にある。 |
@@ -117,7 +118,7 @@ Windows のイメージとライセンスは、各自で用意してください
 1. edk2 の `edk2-stable202102` を取ってきて、`patches/edk2/*.patch` を当てる（`patch -p1`）。
 2. このリポジトリを `edk2/NintendoSwitchPkg` に置く。
 3. `NintendoSwitchPkg/NintendoSwitch.dsc` を、AARCH64・GCC5 でビルドする。hekate から起動する版は `-D SWITCH_HEKATE=1` を付ける。
-4. **hekate から起動するとき:** `Tools/make-bl33.py` で、`TEGRA210_EFI.fd` の前に `Tools/Bl33` の入口を付けて `bl33.bin` を作る。正確なコマンドは `Tools/uefi/package-R453H.sh` にある。
+4. **hekate から起動するとき:** `Tools/make-bl33.py` で、`TEGRA210_EFI.fd` の前に `Tools/Bl33` の入口を付けて `bl33.bin` を作る。正確なコマンドは `Tools/uefi/package-R456H.sh` にある。
    - SD の ESP に、`switchroot/switchwoa/bl33.bin` と `switchroot/switchwoa/bl31.bin` を置く。`bl31.bin`（ARM Trusted Firmware）は配布しないので、各自で用意する。
    - hekate の `bootloader/hekate_ipl.ini` に、`l4t=1`、`boot_prefixes=switchroot/switchwoa/`、`id=SWOAHKT` の項目を足す。SwitchPatcher がこれを自動で行う。
 5. **coreboot から起動するとき:** `TEGRA210_EFI.fd` を ELF のペイロードに包んで、coreboot の ROM に `fallback/payload` として入れる。

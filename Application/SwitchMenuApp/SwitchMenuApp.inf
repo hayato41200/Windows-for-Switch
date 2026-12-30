@@ -49,5 +49,6 @@
   gEfiAbsolutePointerProtocolGuid
   gEfiBlockIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gEfiUsbIoProtocolGuid
   gSwitchBringUpProtocolGuid
   gSwitchSplashProtocolGuid

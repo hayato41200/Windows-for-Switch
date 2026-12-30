@@ -29,6 +29,7 @@
 
 There are no dates, and plans can change.
 
+- **UEFI settings screen (next release):** pages for the state of each device, the battery and the startup log
 - **UEFI settings screen:** save the changes you make
 - **GPU:** make it faster and more stable
 - **Charging:** lower the clocks automatically when the charger cannot keep up

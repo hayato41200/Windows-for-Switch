@@ -237,6 +237,8 @@ STATIC BOOLEAN mR363SinkMode;
 // plugged in under Windows.
 STATIC BOOLEAN mR378NoPartner;
 STATIC BOOLEAN mR390Answers, mR404Found;     // R452: Bluetooth and Wi-Fi, for the settings screen
+// R454: why a device is missing, for the Devices page of the settings screen.
+STATIC CONST CHAR16 *mR373Why = L"Not started", *mR390Why = L"Not started", *mR404Why = L"not started";
 
 typedef enum {
   R300_GATE_NOT_ENTERED = 0,
@@ -3590,6 +3592,7 @@ STATIC VOID R373TouchPowerOn (VOID) {
 
   // 2. MAX77620 LDO6 = 2.9 V (800 mV + 42 x 50 mV), power mode normal.
   if (i2c_recv_buf_small (&Ldo, 1, I2C_5, MAX77620_ADDR, MAX77620_LDO6_CFG) != 1) {
+    mR373Why = L"Power supply (LDO6) not readable";
     Print (L"R373 touch: LDO6 read FAIL; touch not powered.\r\n");
     return;
   }
@@ -3638,12 +3641,14 @@ STATIC VOID R373TouchPowerOn (VOID) {
 
   // 6. Chip ID.
   if (!R373I2cXfer (B, TOUCH_ADDR, ChipCmd, 3, Info, 7, &S)) {
+    mR373Why = L"No answer on I2C3";
     Print (L"R373 touch: chip info read FAIL I2C=%08x (ready=%u)\r\n", S, Ready);
     return;
   }
   Print (L"R373 touch: ready=%u chip=%02x%02x fw=%02x%02x config=%02x/%02x (expect chip 3670)\r\n",
          Ready, Info[1], Info[2], Info[3], Info[4], Info[5], Info[6]);
   if (Info[1] != 0x36 || Info[2] != 0x70) {
+    mR373Why = L"Unknown controller";
     Print (L"R373 touch: unexpected chip ID; not initialised.\r\n");
     return;
   }
@@ -3659,6 +3664,7 @@ STATIC VOID R373TouchPowerOn (VOID) {
   }
   SenseOk = R373TouchCommand (B, SenseMode, 2) && R373TouchCommand (B, SenseOn, 1) &&
             R373TouchCommand (B, ClearStack, 1);
+  mR373Why = ResetOk ? L"Sensing did not start" : L"Reset failed";
   mR373TouchReady = ResetOk && SenseOk;
   Print (L"R373 touch: reset=%s sense-on=%s. Touch the screen during USB STATUS to see events.\r\n",
          ResetOk ? L"PASS" : L"FAIL", SenseOk ? L"PASS" : L"FAIL");
@@ -4486,6 +4492,7 @@ STATIC VOID R390BluetoothPowerOn (VOID) {
   R390UartSend (Reset, sizeof (Reset));
   Len = R390UartEvent (Ev, sizeof (Ev), 500);
   if (Len < 7) {
+    mR390Why = L"No answer to HCI reset";
     Print (L"R390 Bluetooth: UART-D clock %s, BT powered, HCI_Reset NO ANSWER (wake PH5=%u)\r\n",
            Pulsed ? L"started" : L"already on", R366GpioBit (GPIO_PH_OFFSET, GPIO_IN, 5));
     return;
@@ -4493,6 +4500,7 @@ STATIC VOID R390BluetoothPowerOn (VOID) {
   R390UartSend (Version, sizeof (Version));
   Len = R390UartEvent (Ev, sizeof (Ev), 500);
   if (Len < 15 || Ev[1] != 0x0EU || Ev[6] != 0x00U) {
+    mR390Why = L"Version not readable";
     Print (L"R390 Bluetooth: HCI_Reset ok, Read_Local_Version FAIL (len %u)\r\n", (UINT32)Len);
     return;
   }
@@ -8438,6 +8446,7 @@ Done:
   Print (L"R404 wifi: %s. PLLE=%08x UPHY=%08x->%08x XP=%08x LNK=%08x ID=%08x chip=%08x\r\n",
          Stage, Car[0x0E8 / 4], UphyWas, Pad[0x360 / 4], Xp, Lnk, Id, Chip);
   mR404Found = (Chip & 0xFFFFU) == 0x4356U;
+  mR404Why = Stage;
   if (mR404Found)
     Print (L"R404 wifi: BCM4356 rev %u found on PCIe.\r\n", (Chip >> 16) & 0xFU);
   Print (L"R404 wifi: SErrors caught %u, skipped %u (handler %s)\r\n", mR404SErrors, mR404Skipped,
@@ -8463,6 +8472,56 @@ STATIC VOID EFIAPI R404RunAll (EFI_EVENT Event, VOID *Context) {
 // before SignalEvent returns. RunTest closes the event.
 STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp;
 
+// R454: one state and one line per device, for the Devices page.
+STATIC VOID EFIAPI R454Result (UINTN Device, SWITCH_BRING_UP_STATE State, CONST CHAR16 *Format, ...) {
+  SWITCH_BRING_UP_RESULT *R = &mR451BringUp.Result[Device];
+  VA_LIST Args;
+  R->State = State;
+  VA_START (Args, Format);
+  UnicodeVSPrint (R->Detail, sizeof (R->Detail), Format, Args);
+  VA_END (Args);
+}
+
+STATIC VOID R454Results (VOID) {
+  CONST CHAR16 *Step;
+
+  if (mR362Attached && R449TvPartner ())
+    R454Result (BringUpUsb, BringUpOff, L"Left to Windows while a TV adapter is connected");
+  else if (mR362Attached)
+    R454Result (BringUpUsb, BringUpReady, mR378NoPartner ? L"Nothing was plugged in at the start" :
+                (mR363SinkMode ? L"Charger or powered hub at the start" : L"Device powered by the Switch"));
+  else if (mR300Gate == R300_GATE_FW_FILE)
+    R454Result (BringUpUsb, BringUpFailed, L"USB firmware file missing or not usable (microSD)");
+  else
+    R454Result (BringUpUsb, BringUpFailed, L"Stopped at %s", R300GateName (mR300Gate));
+
+  if (mR429Ok) {
+    R454Result (BringUpTv, BringUpReady, L"%s %s, %s", mR426EdidOk ? mR426Mfg : L"TV", mR426Name, mR443Mode->Name);
+  } else if (mR424Step == R424_NOT_RUN || mR424Step == R424_NOT_DFP) {
+    R454Result (BringUpTv, BringUpOff, L"No TV adapter");
+  } else if (mR424Step == R424_DISC_ID) {
+    R454Result (BringUpTv, BringUpOff, L"No TV adapter (the USB-C device did not identify itself)");
+  } else if (mR424Step == R424_NOT_DOCK) {
+    R454Result (BringUpTv, BringUpOff, L"USB-C device %04x:%04x has no video output", mR424Vid, mR424Pid);
+  } else if (mR424Failed) {
+    R454Result (BringUpTv, BringUpFailed, L"Adapter %04x:%04x stopped at %s", mR424Vid, mR424Pid, R424StepName (mR424Step));
+  } else if (!mR426Ok && !mR426Hpd) {
+    R454Result (BringUpTv, BringUpOff, L"Adapter %04x:%04x found, but no TV on it", mR424Vid, mR424Pid);
+  } else {
+    Step = !mR426Ok ? mR426Step : (!mR427Ok ? mR427Step : mR429Step);
+    R454Result (BringUpTv, BringUpFailed, L"Adapter found, picture stopped at %s", Step != NULL ? Step : L"the start");
+  }
+
+  if (mR404Found) R454Result (BringUpWifi, BringUpReady, L"Broadcom BCM4356 (PCI Express)");
+  else R454Result (BringUpWifi, BringUpFailed, L"PCI Express stopped at: %s", mR404Why);
+  if (mR390Answers) R454Result (BringUpBluetooth, BringUpReady, L"Broadcom BCM4356 (UART)");
+  else R454Result (BringUpBluetooth, BringUpFailed, L"%s", mR390Why);
+  if (mR373TouchReady) R454Result (BringUpTouch, BringUpReady, L"Controller 3670 (I2C)");
+  else R454Result (BringUpTouch, BringUpFailed, L"%s", mR373Why);
+  if (mR395CodecAnswers) R454Result (BringUpAudio, BringUpReady, L"Realtek codec (I2C)");
+  else R454Result (BringUpAudio, BringUpFailed, L"The codec did not answer on I2C1");
+}
+
 STATIC VOID EFIAPI R451Run (VOID) {
   EFI_EVENT Event = mStartEvent;
   if (Event == NULL) return;
@@ -8473,6 +8532,7 @@ STATIC VOID EFIAPI R451Run (VOID) {
   mR451BringUp.AudioFound = mR395CodecAnswers;
   mR451BringUp.BluetoothFound = mR390Answers;
   mR451BringUp.WifiFound = mR404Found;
+  R454Results ();
 }
 STATIC SWITCH_BRING_UP_PROTOCOL mR451BringUp = { R451Run };
 

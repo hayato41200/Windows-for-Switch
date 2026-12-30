@@ -29,7 +29,7 @@ Windows knows nothing about the Switch hardware, so the UEFI gets it ready first
 - **Wi-Fi:** brings up the PCIe link to the chip
 - **Sound:** does the first setup of the audio chip
 
-The text that scrolls by at startup is the log of this work.
+A logo is on the screen meanwhile. Hold Volume Down while it is there to see the log of this work, or Volume Up to open the settings screen.
 
 ### Describing the hardware (ACPI)
 

@@ -95,7 +95,7 @@ On the "What to do" page, choose one of these:
 1. With the Switch turned off, insert the SD card.
 2. Start hekate the way you usually do.
 3. Choose **Windows (SwitchWOA)** in hekate's launch menu.
-4. The UEFI prints a lot of text, then Windows starts.
+4. A logo appears, then Windows starts.
 5. Create an account in Windows setup. You do not need a Microsoft account or a network.
 
 The first start takes a while, so charge the battery well beforehand.
@@ -104,14 +104,14 @@ The first start takes a while, so charge the battery well beforehand.
 
 1. Open the **control center (SwitchCenter)**. It starts when you sign in.
 2. On the "Drivers" page, check that nothing is missing.
-3. Press "Check for updates". Install any updates and restart.
+3. Press "Check for updates". Install any updates and restart. If there is an update for the control center, install it first and check again.
 4. Connect to Wi-Fi.
 
 Later updates, including the UEFI, come from the same page.
 
 ## Try GPU mode (optional)
 
-This experimental mode draws the desktop on the GPU. A blue screen or a frozen screen is possible now and then, so save your work first.
+This experimental mode draws the desktop and Direct3D 11 games on the GPU. A blue screen or a frozen screen is possible now and then, so save your work first.
 
 1. Make sure the GPU firmware (`nvidia/gm20b`) is installed.
 2. On SwitchCenter's "Display" page, turn on "Draw the screen with the GPU" and "GPU mode (experimental)".

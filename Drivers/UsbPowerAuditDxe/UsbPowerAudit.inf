@@ -33,6 +33,7 @@
 [Protocols]
   gPmicProtocolGuid
   gSwitchBringUpProtocolGuid
+  gSwitchSettingsProtocolGuid
   gSwitchSplashProtocolGuid
   gEfiSimpleTextOutProtocolGuid
   gEdkiiNonDiscoverableDeviceProtocolGuid

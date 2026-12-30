@@ -25,6 +25,7 @@
 #include <Protocol/Cpu.h>
 #include <Protocol/Utc/Tegra210/PinMux.h>
 #include <Protocol/SwitchBringUp.h>
+#include <Protocol/SwitchSettings.h>
 #include <Protocol/SwitchSplash.h>
 
 #define BASE_ADDR       0x7000C000UL
@@ -3449,15 +3450,22 @@ STATIC VOID R366StartFan (VOID) {
 // (duty 0..255, not inverted), pin function PWM0, PV0 as SPIO. The duty is set
 // first so the switch-over keeps the panel at the same (full) brightness.
 // switchfan.sys v2 then changes CSR_0 from Windows.
+// R457: the brightness saved in the settings screen instead of always the full one.
 #define PWM_CSR_0             0x00U
 #define PINMUX_LCD_BL_PWM     0x1FCU
-#define R376_BACKLIGHT_DUTY   255U
+STATIC CONST UINT8 mR457Duty[3] = { 255, 120, 40 };                       // by SWITCH_SETTINGS.Dim; Sensors.c has the same
 
 STATIC VOID R376BacklightPwm (VOID) {
   volatile UINT32 *Car = (volatile UINT32 *)CAR_BASE;
   volatile UINT32 *Pin = (volatile UINT32 *)PINMUX_BASE;
   volatile UINT32 *Pwm = (volatile UINT32 *)PWM_BASE;
+  SWITCH_SETTINGS_PROTOCOL *Settings;
+  UINT32 Duty = mR457Duty[0];
 
+  if (!EFI_ERROR (gBS->LocateProtocol (&gSwitchSettingsProtocolGuid, NULL, (VOID **)&Settings)) &&
+      Settings->Current.Dim < ARRAY_SIZE (mR457Duty)) {
+    Duty = mR457Duty[Settings->Current.Dim];
+  }
   Print (L"R376 backlight before: CSR0=%08x LCD_BL_PWM=%08x PV0 cnf/oe/out=%u/%u/%u\r\n",
          Pwm[PWM_CSR_0 / 4], Pin[PINMUX_LCD_BL_PWM / 4], R366GpioBit (GPIO_PV_OFFSET, GPIO_CNF, 0),
          R366GpioBit (GPIO_PV_OFFSET, GPIO_OE, 0), R366GpioBit (GPIO_PV_OFFSET, GPIO_OUT, 0));
@@ -3465,13 +3473,13 @@ STATIC VOID R376BacklightPwm (VOID) {
     Print (L"R376 SKIP: PWM clock is off; backlight stays on the GPIO.\r\n");
     return;
   }
-  Pwm[PWM_CSR_0 / 4] = PWM_CSR_EN | (R376_BACKLIGHT_DUTY << 16);
+  Pwm[PWM_CSR_0 / 4] = PWM_CSR_EN | (Duty << 16);
   Pin[PINMUX_LCD_BL_PWM / 4] = (Pin[PINMUX_LCD_BL_PWM / 4] & ~3U) | 1U;   // function PWM0
   gBS->Stall (2);
   R366GpioSet (GPIO_PV_OFFSET, GPIO_CNF, 0, FALSE);                         // PV0 -> SPIO (PWM0)
   Print (L"R376 backlight after: CSR0=%08x LCD_BL_PWM=%08x PV0 cnf=%u (PWM0, duty %u/255)\r\n",
          Pwm[PWM_CSR_0 / 4], Pin[PINMUX_LCD_BL_PWM / 4], R366GpioBit (GPIO_PV_OFFSET, GPIO_CNF, 0),
-         R376_BACKLIGHT_DUTY);
+         Duty);
 }
 
 // R373: touch panel power-on, following Hekate bdk/input/touch.c

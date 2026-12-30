@@ -66,4 +66,10 @@ BioInstanceContructor(
     OUT BIO_INSTANCE** NewInstance
 );
 
+// Reads the saved settings and installs SWITCH_SETTINGS_PROTOCOL.
+VOID
+SettingsInstall(
+    IN BIO_INSTANCE *Instance
+);
+
 #endif

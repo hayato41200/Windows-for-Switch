@@ -922,8 +922,12 @@ Help (
     case ActStartWindows: return L"Leaves this screen and starts Windows from the microSD card.";
     case ActHekate:       return L"Restarts the Switch into the hekate menu.";
     case ActPowerOff:     return L"Turns the Switch off.";
-    case ActRotate:       return L"Turns this screen by 180 degrees. Kept until the Switch is restarted.";
-    case ActBright:       return L"Brightness of the built-in screen until Windows sets its own.";
+    case ActRotate:
+      return mView->Saves ? L"Turns this screen by 180 degrees. Saved on the microSD card."
+                          : L"Turns this screen by 180 degrees. Kept until the Switch is restarted.";
+    case ActBright:
+      return mView->Saves ? L"Brightness until Windows sets its own. Saved on the microSD card."
+                          : L"Brightness of the built-in screen until Windows sets its own.";
     case ActBootManager:  return L"The standard UEFI boot manager. It is shown in portrait.";
     case ActShell:        return L"A command line. It needs a USB keyboard and is shown in portrait.";
     case ActMode:         return L"Back to the overview.";

@@ -57,7 +57,7 @@ the UEFI over the air.
 | Backlight brightness; off when Windows turns the display off | UEFI R376 (PWM0) + `switchfan.sys` + control center |
 | Built-in display (WDDM display driver, rotation) | UEFI R408 (DSDT DISP) + `switchdisplay.sys` |
 | GPU drawing of the screen (experimental, off by default) | UEFI R447H or later (DSDT GPU0 and its interrupts) + `switchgpu.sys` + `switchdisplay.sys`. Bring your own GPU firmware (linux-firmware `nvidia/gm20b`). Turned on under Display in the control center. The GPU powers off after 10 s idle |
-| GPU mode: the whole desktop, Direct3D 9, 10 and 11, OpenGL and Vulkan programs (Arm64, x64, 32-bit) drawn on the GPU (experimental, off by default). Direct3D 9 and 10 and Vulkan are checked with test programs only | `switchdisplay.sys` 1.13.74 or later + `switchgpu.sys` 0.23.22 or later (DXVK, Mesa NVK and Zink are in the display driver package) |
+| GPU mode: the whole desktop, Direct3D 9, 10 and 11, OpenGL and Vulkan programs (Arm64, x64, 32-bit) drawn on the GPU (experimental, off by default). Direct3D 9 and 10 are checked with test programs only | `switchdisplay.sys` 1.13.74 or later + `switchgpu.sys` 0.23.22 or later (DXVK, Mesa NVK and Zink are in the display driver package) |
 | Joy-Con: on the rails or wireless, as one XInput controller with vibration | `switchjoy.sys` 0.6.3 or later + control center 0.19.0 or later. The left one has not been tested wirelessly yet |
 | Volume buttons | DSDT `ACPI0011` + GPIO driver + inbox `hidinterrupt`; 20 ms debounce since R389 |
 | Power button (display off / lock) | `switchpwrbtn.sys` (MAX77620 EN0) |

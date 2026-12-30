@@ -49,7 +49,7 @@ English: [README.md](README.md)
 | 画面の明るさ。Windows が画面を消すとバックライトも消える | UEFI R376（PWM0、R389 で PWM のクロックの選び方も直した）+ `switchfan.sys` + コントロールセンター |
 | 内蔵の画面（WDDM の表示ドライバー、回転） | UEFI R408（DSDT の DISP）+ `switchdisplay.sys` |
 | GPU で画面を描く（実験的、初期状態はオフ） | UEFI R447H 以降（DSDT の GPU0 と割り込み）+ `switchgpu.sys` + `switchdisplay.sys`。GPU のファームウェア（linux-firmware の `nvidia/gm20b`）は各自で用意する。コントロールセンターの「画面」でオンにする。GPU を 10 秒使わないと電源を切る |
-| GPU モード: デスクトップ全体、Direct3D 9・10・11、OpenGL、Vulkan のアプリ（ARM64、x64、32 ビット）を GPU で描く（実験的、初期状態はオフ）。Direct3D 9・10 と Vulkan は、テスト用のプログラムでだけ確認 | `switchdisplay.sys` 1.13.74 以降 + `switchgpu.sys` 0.23.22 以降（DXVK と Mesa の NVK・Zink は画面のドライバーに入っている） |
+| GPU モード: デスクトップ全体、Direct3D 9・10・11、OpenGL、Vulkan のアプリ（ARM64、x64、32 ビット）を GPU で描く（実験的、初期状態はオフ）。Direct3D 9・10 は、テスト用のプログラムでだけ確認 | `switchdisplay.sys` 1.13.74 以降 + `switchgpu.sys` 0.23.22 以降（DXVK と Mesa の NVK・Zink は画面のドライバーに入っている） |
 | Joy-Con: レールでもワイヤレスでも、左右で 1 つの XInput コントローラーになる。振動あり | `switchjoy.sys` 0.6.3 以降 + コントロールセンター 0.19.0 以降。左のワイヤレスはまだ試していない |
 | 音量ボタン | DSDT の `ACPI0011` + GPIO ドライバー + Windows 標準の `hidinterrupt`。R389 から debounce 20 ms で、1回押すと1段だけ変わる |
 | 電源ボタン（画面オフ、ロック） | `switchpwrbtn.sys`（MAX77620 の EN0） |

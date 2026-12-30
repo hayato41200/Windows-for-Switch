@@ -115,6 +115,7 @@ typedef struct {
   CHAR16        BatteryFull[MENU_TEXT];
   CHAR16        BatteryHealth[MENU_TEXT];
   CHAR16        BatteryCycles[MENU_TEXT];
+  BOOLEAN       BatteryReset;                // the gauge is not set up: no capacities
   CONST CHAR16  *Log;                        // LogLength characters, or NULL
   UINTN         LogLength;
   BOOLEAN       LogProblems;                 // only the lines that look like a problem

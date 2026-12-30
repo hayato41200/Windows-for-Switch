@@ -932,6 +932,9 @@ Help (
     return L"What was found while the Switch started. The Log page has every step.";
   }
   if (mView->Tab == TabBattery) {
+    if (mView->BatteryReset) {
+      return L"The battery was unplugged. Starting the original system once sets its meter up again.";
+    }
     return L"Health: how much a full charge holds compared with a new battery.";
   }
   return L"Choose a page.";

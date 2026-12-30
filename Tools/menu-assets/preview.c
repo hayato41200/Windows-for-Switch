@@ -32,7 +32,7 @@ int main(int argc, char **argv)
     put(v.BootTitle[0], "Windows"); put(v.BootSub[0], "microSD, 238.3 GB");
     put(v.BootTitle[1], "UEFI Shell"); put(v.BootSub[1], "Built in");
     put(v.BootTitle[2], "UEFI SanDisk Extreme Pro 4C530001230815"); put(v.BootSub[2], "USB");
-    put(v.Version, "R454H"); put(v.Speed, "1020 MHz");
+    put(v.Version, "R456H"); put(v.Speed, "1020 MHz");
     put(v.Sd, "238.3 GB"); put(v.Usb, "SanDisk, 57.8 GB");
     put(v.Temp, "41 \xb0""C"); put(v.BoardTemp, "38 \xb0""C");
     put(v.Battery, "82 %"); put(v.Charge, "Charging"); put(v.Voltage, "4.12 V"); put(v.Current, "+1240 mA");
@@ -49,6 +49,7 @@ int main(int argc, char **argv)
         char line[400]; int n = 0, c;
         for (i = 0; i < MENU_DEVICES; i++) { v.DeviceState[i] = st[i]; for (k = 0; det[i][k]; k++) v.DeviceDetail[i][k] = (CHAR16)det[i][k]; }
         put(v.BatteryTemp, "31 \xb0""C"); put(v.BatteryFull, "3235 mAh (new: 4310 mAh)"); put(v.BatteryHealth, "75 %"); put(v.BatteryCycles, "412.3");
+        if (getenv("RESET")) { v.BatteryReset = TRUE; put(v.BatteryFull, "Not known"); put(v.BatteryHealth, "-"); put(v.BatteryCycles, "-"); }
         for (i = 0; i < 300; i++) {
             c = i % 9;
             snprintf(line, sizeof line, c == 0 ? "\r\n---- step %d ----\r\n" : c == 4 ? "R390 Bluetooth: UART-D clock started, BT powered, HCI_Reset NO ANSWER (wake PH5=%d)\r\n" :

@@ -30,6 +30,8 @@
 #define I2C_CNFG_SEND        0x0200U
 
 #define MAX17050_ADDR        0x36
+#define MAX17050_STATUS      0x00
+#define MAX17050_STATUS_POR  BIT1         // the gauge lost power and was not set up again
 #define MAX17050_REPSOC      0x06
 #define MAX17050_VCELL       0x09
 #define MAX17050_TEMP        0x08         // signed, 1/256 degree C
@@ -37,8 +39,13 @@
 #define MAX17050_FULLCAP     0x10
 #define MAX17050_CYCLES      0x17         // 1 % of a full cycle
 #define MAX17050_DESIGNCAP   0x18
+#define MAX17050_DESIGN_RESET  2000       // chip default, not a battery of the Switch
+#define MAX17050_AVGVCELL    0x19
 #define MAX17050_CGAIN       0x2E         // gain of the current reading, 0x4000 = 1.0
 #define MAX17050_CGAIN_ONE   0x4000
+#define MAX17050_VFSOC       0xFF         // charge from the voltage only
+#define BATTERY_LOW_MV       3300         // average cell voltage: nearly empty
+#define BATTERY_LOW_PERCENT  3
 #define TMP451_ADDR          0x4C
 #define TMP451_BOARD         0x00
 #define TMP451_SOC           0x01
@@ -244,6 +251,50 @@ Ungain (
   return Value * MAX17050_CGAIN_ONE / (INT32)Gain;
 }
 
+// Unplugging the battery resets the gauge, and only the original system sets it up
+// for the battery again. Until then it learns wrong capacities, and its charge
+// (RepSOC) jumps. The same test as in the Windows driver (switchbattery 1.0.0.13).
+STATIC
+BOOLEAN
+GaugeIsReset (
+  VOID
+  )
+{
+  UINT32  V;
+
+  if (ReadReg (MAX17050_ADDR, MAX17050_STATUS, 2, &V) && ((V & MAX17050_STATUS_POR) != 0)) {
+    return TRUE;
+  }
+  return ReadReg (MAX17050_ADDR, MAX17050_DESIGNCAP, 2, &V) && (V == MAX17050_DESIGN_RESET);
+}
+
+// Percent, or FALSE when the gauge does not answer.
+STATIC
+BOOLEAN
+ReadCharge (
+  IN  BOOLEAN  Reset,
+  OUT UINT32   *Percent
+  )
+{
+  UINT32  V, Avg;
+
+  if (!ReadReg (MAX17050_ADDR, Reset ? MAX17050_VFSOC : MAX17050_REPSOC, 2, &V)) {
+    return FALSE;
+  }
+  V >>= 8;
+  if (V > 100) {
+    V = 100;
+  }
+  if (Reset && (V > BATTERY_LOW_PERCENT) && ReadReg (MAX17050_ADDR, MAX17050_AVGVCELL, 2, &Avg)) {
+    Avg = (Avg >> 3) * 625 / 1000;
+    if ((Avg > 2000) && (Avg < BATTERY_LOW_MV)) {
+      V = BATTERY_LOW_PERCENT;
+    }
+  }
+  *Percent = V;
+  return TRUE;
+}
+
 STATIC
 VOID
 ReadBatteryDetails (
@@ -262,6 +313,11 @@ ReadBatteryDetails (
 
   StrCpyS (View->BatteryFull, MENU_TEXT, L"-");
   StrCpyS (View->BatteryHealth, MENU_TEXT, L"-");
+  StrCpyS (View->BatteryCycles, MENU_TEXT, L"-");
+  if (View->BatteryReset) {
+    StrCpyS (View->BatteryFull, MENU_TEXT, L"Not known");
+    return;
+  }
   if (ReadReg (MAX17050_ADDR, MAX17050_FULLCAP, 2, &Full) && (Full != 0)) {
     if (ReadReg (MAX17050_ADDR, MAX17050_DESIGNCAP, 2, &Design) && (Design != 0)) {
       UnicodeSPrint (View->BatteryFull, sizeof (View->BatteryFull), L"%d mAh (new: %d mAh)",
@@ -274,8 +330,6 @@ ReadBatteryDetails (
 
   if (ReadReg (MAX17050_ADDR, MAX17050_CYCLES, 2, &V)) {
     UnicodeSPrint (View->BatteryCycles, sizeof (View->BatteryCycles), L"%u.%u", V / 100, V / 10 % 10);
-  } else {
-    StrCpyS (View->BatteryCycles, MENU_TEXT, L"-");
   }
 }
 
@@ -321,9 +375,9 @@ SensorsRead (
     StrCpyS (View->BoardTemp, MENU_TEXT, L"-");
   }
 
-  if (ReadReg (MAX17050_ADDR, MAX17050_REPSOC, 2, &V)) {
-    V >>= 8;
-    UnicodeSPrint (View->Battery, sizeof (View->Battery), L"%u %%", (V > 100) ? 100 : V);
+  View->BatteryReset = GaugeIsReset ();
+  if (ReadCharge (View->BatteryReset, &V)) {
+    UnicodeSPrint (View->Battery, sizeof (View->Battery), L"%u %%", V);
   } else {
     StrCpyS (View->Battery, MENU_TEXT, L"-");
   }

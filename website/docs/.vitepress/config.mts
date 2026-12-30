@@ -28,6 +28,7 @@ export default defineConfig({
             { text: 'Installation', link: '/install' },
             { text: 'What works', link: '/features' }
           ] },
+          { text: 'Using it', items: [{ text: 'UEFI settings screen', link: '/uefi-settings' }] },
           { text: 'Help', items: [{ text: 'Troubleshooting and FAQ', link: '/faq' }] },
           { text: 'How it works', items: [
             { text: 'From power-on to Windows', link: '/internals/boot' },
@@ -56,6 +57,7 @@ export default defineConfig({
             { text: '導入ガイド', link: '/ja/install' },
             { text: 'できること', link: '/ja/features' }
           ] },
+          { text: '使い方', items: [{ text: 'UEFI の設定画面', link: '/ja/uefi-settings' }] },
           { text: 'ヘルプ', items: [{ text: '困ったとき・よくある質問', link: '/ja/faq' }] },
           { text: '内部の仕組み', items: [
             { text: '起動の流れ', link: '/ja/internals/boot' },

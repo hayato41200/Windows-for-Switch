@@ -39,7 +39,7 @@ English: [README.md](README.md)
 | 機能 | 実現方法 |
 |---|---|
 | microSD からデスクトップまで起動 | hekate → BL31 → UEFI（`bl33.bin`、R4xxH）→ SD 上の Windows Boot Manager。以前の経路は RCM → coreboot → UEFI |
-| [UEFI の設定画面](https://hayato41200.github.io/Windows-for-Switch/ja/uefi-settings)（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。R456H から、Devices（機器）、Battery（電池）、Log（記録）のページもある。変えた内容はまだ保存されない |
+| [UEFI の設定画面](https://hayato41200.github.io/Windows-for-Switch/ja/uefi-settings)（タッチとボタンで操作） | R453H から。ロゴが出ている間に音量 + ボタンで開く。本体の状態、起動するもの、画面の向き、明るさ、Windows の起動、hekate に戻る、電源を切る。R456H から、Devices（機器）、Battery（電池）、Log（記録）のページもある。R457H（まだ公開していない）から、向き、明るさ、表示モードは再起動しても残る |
 | Windows の再起動とシャットダウン | `switchpwrbtn.sys`。再起動すると hekate を通って Windows に戻り、シャットダウンすると電源が切れる。1.0.4.0 から、高速スタートアップを切っておき、シャットダウンで確実に電源が切れる |
 | USB ホスト（HS/FS）: ハブ、キーボード、マウス、ストレージ、RTL8153 の有線 LAN | UEFI が XUSB を起動したまま引き渡し、Windows 標準の `USBXHCI` が動かす。R389 から、XUSB を起動できたときだけ DSDT の XHC0 を Windows に見せる |
 | Windows の起動後の USB-C の抜き差し（機器なら 5V を出す・止める。充電器付きのハブなら充電 + ホスト） | UEFI R378 が、何もつながっていなくても XUSB を起動する。`switchbattery.sys` が BM92T を見張る |

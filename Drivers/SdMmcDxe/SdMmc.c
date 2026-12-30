@@ -1174,6 +1174,7 @@ retry:
 		);
         SdLog (L"[SDDIAG] BlockIo install: %r (fast=%d clk=%d bw=%d)\r\n", Status, (INT32) mSdFast,
                (INT32) mMmcInstance.clock, (INT32) mMmcInstance.bus_width);
+		if (!EFI_ERROR(Status)) SettingsInstall(Instance);
 	}
 
 exit:

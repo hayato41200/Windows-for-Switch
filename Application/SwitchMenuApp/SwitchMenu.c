@@ -15,7 +15,9 @@
     Power Off         MAX77620 ONOFFCNFG2 &= ~SFT_RST_WK, ONOFFCNFG1 = SFT_RST,
                       then PWR_OFF (switchpwrbtn values)
 
-  Nothing is saved: the UEFI variables live in RAM and the SD is read-only here.
+  Rotation, brightness and the mode (Easy / Advanced) are saved on the SD through
+  SWITCH_SETTINGS_PROTOCOL (Drivers/SdMmcDxe), one second after the last change or
+  when the screen is left. Without the file they are kept until the restart.
 
   Input: touch (SwitchTouchDxe, EFI_ABSOLUTE_POINTER in framebuffer coordinates;
   an item acts when the finger is lifted inside it), or the keys: VOL+/VOL- (Up /
@@ -48,6 +50,7 @@
 #include <Protocol/UsbIo.h>
 #include <Protocol/SwitchSplash.h>
 #include <Protocol/SwitchBringUp.h>
+#include <Protocol/SwitchSettings.h>
 #include <Guid/FileInfo.h>
 
 #include <FwReleaseInfo.h>
@@ -64,8 +67,6 @@ STATIC_ASSERT (MENU_DEVICES == BringUpCount, "Devices page and SwitchBringUp.h d
 
 // Keep in sync with Drivers/SwitchTouchDxe (SWITCH_TOUCH_DEVICE_GUID).
 STATIC EFI_GUID  mTouchDeviceGuid = { 0x3c7f2b90, 0x6d1e, 0x4a58, { 0xb2, 0x47, 0x91, 0x0c, 0xe5, 0x3a, 0x7d, 0x66 } };
-// SwitchMenuRotation variable (UINT8: 0 or 1).
-STATIC EFI_GUID  mMenuVarGuid     = { 0x9d41c2e7, 0x58a3, 0x4f0b, { 0x8e, 0x16, 0x2b, 0x7c, 0xd0, 0x94, 0x31, 0xa5 } };
 
 // R2P (switchpwrbtn.c / switch-atf r2p_reboot_to_payload)
 #define CAR_BASE               0x60006000UL
@@ -112,6 +113,8 @@ STATIC UINT16                          mBootNumber[MENU_MAX_BOOT];   // Boot####
 STATIC UINTN                           mWindows;      // index in the list, or MENU_MAX_BOOT
 STATIC BOOLEAN                         mTouching;
 STATIC CHAR16                          *mLog;         // copy of the boot log
+STATIC SWITCH_SETTINGS_PROTOCOL        *mSettings;    // or NULL
+STATIC UINTN                           mSaveTicks;    // until the changed settings are saved, 0 = nothing changed
 
 // ---------------------------------------------------------------- drawing
 
@@ -236,6 +239,45 @@ SetStatus (
   VA_START (Args, Format);
   UnicodeVSPrint (mStatus, sizeof (mStatus), Format, Args);
   VA_END (Args);
+}
+
+// ---------------------------------------------------------------- settings
+
+#define SAVE_TICKS  50                // 1 s, so that several changes are one write
+
+// Takes over what the user has changed; SaveSettings writes it.
+STATIC
+VOID
+SettingsChanged (
+  VOID
+  )
+{
+  if (mSettings != NULL) {
+    mSettings->Current.Rotation = mRotation;
+    mSettings->Current.Dim      = (UINT8)(2 - GetBrightness ());
+    mSettings->Current.Advanced = mView.Advanced ? 1 : 0;
+    mSaveTicks                  = SAVE_TICKS;
+  }
+}
+
+STATIC
+VOID
+SaveSettings (
+  VOID
+  )
+{
+  if (mSaveTicks == 0) {
+    return;
+  }
+  mSaveTicks  = 0;
+  mView.Saves = !EFI_ERROR (mSettings->Save ());
+  if (mView.Saves) {
+    SetStatus (COLOR_WARN, L"Saved.");
+  } else if (mSettings->File == EFI_NOT_FOUND) {
+    SetStatus (COLOR_WARN, L"Kept until the restart. To save it, update the UEFI with the Switch Control Center.");
+  } else {
+    SetStatus (COLOR_WARN, L"Not saved on the microSD card: %r", mSettings->File);
+  }
 }
 
 // ---------------------------------------------------------------- actions
@@ -627,8 +669,7 @@ SetRotation (
   )
 {
   mRotation = Rotation;
-  gRT->SetVariable (L"SwitchMenuRotation", &mMenuVarGuid,
-                    EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS, sizeof (mRotation), &mRotation);
+  SettingsChanged ();
 }
 
 STATIC
@@ -719,7 +760,17 @@ Activate (
   IN UINTN  Action
   )
 {
+  switch (Action) {                   // the ways out of this screen
+    case ActStartWindows:
+    case ActHekate:
+    case ActPowerOff:
+    case ActBootManager:
+    case ActShell:        SaveSettings ();
+  }
   mStatus[0] = L'\0';
+  if ((Action >= ActBoot0) && (Action < ActBoot0 + MENU_MAX_BOOT)) {
+    SaveSettings ();
+  }
   if ((Action >= ActBoot0) && (Action < ActBoot0 + MENU_MAX_BOOT)) {
     BootOption (Action - ActBoot0);
   } else if ((Action >= ActTab0) && (Action < ActTab0 + TabCount)) {
@@ -737,7 +788,10 @@ Activate (
     case ActPowerOff:     PowerOff ();                                 break;
     case ActBootManager:  OpenBootManager ();                          break;
     case ActShell:        OpenShell ();                                break;
-    case ActMode:         SetMode (!mView.Advanced);                   return;
+    case ActMode:
+      SetMode (!mView.Advanced);
+      SettingsChanged ();
+      return;
     case ActLogOlder:
     case ActLogNewer:
     case ActLogFirst:
@@ -749,10 +803,10 @@ Activate (
     case ActRotate:       SetRotation (mRotation ^ 1);                 break;
     case ActRotate0:      SetRotation (0);                             break;
     case ActRotate180:    SetRotation (1);                             break;
-    case ActBright:       SetBrightness ((mView.Brightness + 1) % 3);  break;
-    case ActBrightLow:    SetBrightness (0);                           break;
-    case ActBrightMid:    SetBrightness (1);                           break;
-    case ActBrightHigh:   SetBrightness (2);                           break;
+    case ActBright:       SetBrightness ((mView.Brightness + 1) % 3);  SettingsChanged (); break;
+    case ActBrightLow:    SetBrightness (0);                           SettingsChanged (); break;
+    case ActBrightMid:    SetBrightness (1);                           SettingsChanged (); break;
+    case ActBrightHigh:   SetBrightness (2);                           SettingsChanged (); break;
   }
   mView.Rotation   = mRotation;
   mView.Brightness = GetBrightness ();
@@ -875,7 +929,7 @@ SwitchMenuMain (
   EFI_STATUS     Status;
   EFI_EVENT      Timer, Events[2];
   EFI_INPUT_KEY  Key;
-  UINTN          Index, Size, Released, Ticks = 0;
+  UINTN          Index, Released, Ticks = 0;
   BOOLEAN        Dirty = TRUE, Leave = FALSE;
 
   Status = gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&mGop);
@@ -901,9 +955,11 @@ SwitchMenuMain (
     MenuRenderBackground (mBackground);
   }
 
-  Size = sizeof (mRotation);
-  if (EFI_ERROR (gRT->GetVariable (L"SwitchMenuRotation", &mMenuVarGuid, NULL, &Size, &mRotation)) || (mRotation > 1)) {
-    mRotation = 0;
+  if (EFI_ERROR (gBS->LocateProtocol (&gSwitchSettingsProtocolGuid, NULL, (VOID **)&mSettings))) {
+    mSettings = NULL;
+  } else {
+    mRotation   = mSettings->Current.Rotation;
+    mView.Saves = !EFI_ERROR (mSettings->File);
   }
 
 #ifdef __SWOA_UEFI_VERSION__
@@ -916,7 +972,7 @@ SwitchMenuMain (
 #else
   mView.Chain = L"Started by coreboot";
 #endif
-  SetMode (FALSE);
+  SetMode ((mSettings != NULL) && (mSettings->Current.Advanced != 0));
   mView.Rotation   = mRotation;
   mView.Brightness = GetBrightness ();
   SensorsInit ();
@@ -965,6 +1021,12 @@ SwitchMenuMain (
 
     // 20 ms tick: touch, the values, and whether someone drew over the screen.
     Ticks++;
+    if ((mSaveTicks == 1) && !mTouching) {
+      SaveSettings ();
+      Dirty = TRUE;
+    } else if (mSaveTicks > 1) {
+      mSaveTicks--;
+    }
     if ((mTouch == NULL) && ((Ticks % 50) == 0)) {
       FindTouch ();
       Dirty |= (mTouch != NULL);
@@ -986,6 +1048,7 @@ SwitchMenuMain (
   }
 
   // BDS goes on with the normal boot order.
+  SaveSettings ();
   ClearForText ();
   gBS->CloseEvent (Timer);
   FreePool (mFb);

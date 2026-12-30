@@ -120,6 +120,7 @@ typedef struct {
   UINTN         LogLength;
   BOOLEAN       LogProblems;                 // only the lines that look like a problem
   UINTN         LogTop;                      // first line on the screen
+  BOOLEAN       Saves;                       // changed settings are kept on the SD
   CONST CHAR16  *Chain;
   CONST CHAR16  *Status;                     // message in the bottom bar, or NULL
 } MENU_VIEW;

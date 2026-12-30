@@ -14,12 +14,14 @@
 #include <Protocol/BlockIo.h>
 #include <Protocol/BlockIo2.h>
 #include <Protocol/DevicePath.h>
+#include <Protocol/SwitchSettings.h>
 #include <Device/StaticDevices.h>
 #include <Foundation/Types.h>
 
 #include "Include/SdMmc.h"
 #include "Include/HostOp.h"
 #include "Include/EfiProto.h"
+#include "SettingsFile.h"
 
 STATIC BIO_INSTANCE mBioTemplate = {
     BIO_INSTANCE_SIGNATURE,
@@ -430,4 +432,90 @@ BioInstanceContructor(
 
     *NewInstance = Instance;
     return EFI_SUCCESS;
+}
+
+//
+// ---- The saved settings (SettingsFile.c). BlockIo stays read-only: this is the only
+// ---- way to write to the SD, one sector of \SWOAUEFI.CFG at a time. ----
+//
+STATIC_ASSERT (sizeof (SWITCH_SETTINGS) == SF_DATA_SIZE, "SettingsFile.h and SwitchSettings.h differ");
+
+STATIC SF_DISK                   mSettingsDisk;
+STATIC SWITCH_SETTINGS_PROTOCOL  mSettings;
+
+STATIC
+BOOLEAN
+SettingsRead (
+    IN  VOID   *Context,
+    IN  UINT64 Lba,
+    OUT UINT8  *Buffer
+)
+{
+    return SdReadSector ((BIO_INSTANCE *) Context, Lba, Buffer);
+}
+
+STATIC
+BOOLEAN
+SettingsWrite (
+    IN VOID        *Context,
+    IN UINT64      Lba,
+    IN CONST UINT8 *Buffer
+)
+{
+    return mmc_bwrite (Lba, 1, Buffer) == 1;
+}
+
+STATIC
+EFI_STATUS
+SettingsStatus (
+    IN SF_RESULT Result
+)
+{
+    switch (Result) {
+        case SfOk:      return EFI_SUCCESS;
+        case SfNoFile:  return EFI_NOT_FOUND;
+        case SfDamaged: return EFI_VOLUME_CORRUPTED;
+        default:        return EFI_DEVICE_ERROR;
+    }
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SettingsSave (
+    VOID
+)
+{
+    EFI_TPL OldTpl;
+
+    // No other user of the SD (file systems) cuts in.
+    OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
+    mSettings.File = SettingsStatus (SettingsFileSave (&mSettingsDisk, (CONST UINT8 *) &mSettings.Current));
+    gBS->RestoreTPL (OldTpl);
+    SdLog (L"[SDDIAG] settings saved: %r\r\n", mSettings.File);
+    return mSettings.File;
+}
+
+VOID
+SettingsInstall (
+    IN BIO_INSTANCE *Instance
+)
+{
+    EFI_HANDLE Handle = NULL;
+
+    if (Instance->BlockMedia.BlockSize != 512) return;
+    mSettingsDisk.Read    = SettingsRead;
+    mSettingsDisk.Write   = SettingsWrite;
+    mSettingsDisk.Context = Instance;
+    mSettingsDisk.Sectors = Instance->BlockMedia.LastBlock + 1;
+
+    mSettings.Save = SettingsSave;
+    mSettings.File = SettingsStatus (SettingsFileLoad (&mSettingsDisk, (UINT8 *) &mSettings.Current));
+    // Written by a newer UEFI, perhaps: values this one does not know are the default.
+    if (mSettings.Current.Rotation > 1) mSettings.Current.Rotation = 0;
+    if (mSettings.Current.Dim > 2)      mSettings.Current.Dim = 0;
+    if (mSettings.Current.Advanced > 1) mSettings.Current.Advanced = 0;
+    SdLog (L"[SDDIAG] settings: %r (rotation %d, dim %d, advanced %d)\r\n", mSettings.File,
+           (INT32) mSettings.Current.Rotation, (INT32) mSettings.Current.Dim, (INT32) mSettings.Current.Advanced);
+    gBS->InstallProtocolInterface (&Handle, &gSwitchSettingsProtocolGuid, EFI_NATIVE_INTERFACE, &mSettings);
 }

@@ -14,7 +14,7 @@
 | Battery level, charging, fan, CPU clock | Works |
 | Updates from the control center | Works for the drivers, the UEFI and the control center |
 | Drawing the desktop and Direct3D 9 to 11, OpenGL and Vulkan programs on the GPU | Experimental, off by default. Heavy games are too slow to play. [What has been checked](./internals/gpu.md#apis) |
-| [UEFI settings screen](./uefi-settings.md) | Works. Press Volume Up during startup. It also shows the state of each device, the battery and the startup log. Changes are not saved yet |
+| [UEFI settings screen](./uefi-settings.md) | Works. Press Volume Up during startup. It also shows the state of each device, the battery and the startup log. Your changes are kept after a restart |
 
 ## What doesn't work yet
 
@@ -29,9 +29,7 @@
 
 There are no dates, and plans can change.
 
-- **UEFI settings screen:** save the changes you make
 - **GPU:** make it faster and more stable
-- **Charging:** lower the clocks automatically when the charger cannot keep up
 - **TV:** switch to the TV only when docked in Nintendo's own dock
 - **Power:** use less power in sleep and for Wi-Fi
 - **Joy-Con:** gyro support
@@ -40,7 +38,6 @@ There are no dates, and plans can change.
 
 Work on these has not started, and some may turn out not to be possible.
 
-- **Problem reports:** collect driver versions and logs in one ZIP with a button
 - **GPU clock:** raise and lower it automatically with the load
 - **On-screen readings:** fps, temperature and battery level while you play
 - **Per-game settings:** switch the CPU, GPU and fan settings when a game starts

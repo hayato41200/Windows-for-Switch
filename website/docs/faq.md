@@ -78,6 +78,8 @@ This is a bug in Joy-Con driver 0.6.0. Update to 0.6.3 or later in SwitchCenter.
 
 Update the battery driver to 1.0.0.14 or later. It fixes charging that stayed weak and a level that reached 0 % too early.
 
+With a weak charger the battery can still go down during heavy work. The automatic mode of CPU driver 1.0.0.7 or later then lowers the CPU clock step by step.
+
 ### No update is offered for the battery driver
 
 Update SwitchCenter to 0.19.1 or later first. Replacing an old battery driver by hand can hang the restart.
@@ -108,11 +110,17 @@ The display driver does not support that view. SwitchCenter shows the GPU usage.
 
 ## Report a problem
 
-Open an issue for the [drivers and apps](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues) or for the [UEFI](https://github.com/hayato41200/Windows-for-Switch/issues). These details help:
+Open an issue for the [drivers and apps](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues) or for the [UEFI](https://github.com/hayato41200/Windows-for-Switch/issues).
+
+With SwitchCenter 0.20.1 or later, **Create the report** on the "Logs" page puts the versions and logs in one ZIP. Nothing is sent; attach the ZIP to the issue yourself. These details also help:
 
 - The console's model number and the Windows version
 - The UEFI and driver versions (SwitchCenter's "Drivers" page)
 - What you did and what happened
 - A photo of the screen (for a blue screen, the stop code line)
+
+::: warning Do not post ZIPs made by older versions
+Up to SwitchCenter 0.19.3, the ZIP from "Save troubleshooting info" contains the Bluetooth address and the names of nearby Wi-Fi networks.
+:::
 
 Before sending, check that no serial number, MAC address or email address is visible.

@@ -2,7 +2,7 @@
 
 This screen opens before Windows starts. You can check the state of the console, choose what to start, or go back to hekate.
 
-This page describes **UEFI R456H**. The version is shown at the top left of the screen. The values in the pictures are samples.
+This page describes **UEFI R457H**. The version is shown at the top left of the screen. The values in the pictures are samples.
 
 ## Open it
 
@@ -93,7 +93,9 @@ Lines with words such as "FAIL" or "not found" are yellow. A yellow line does no
 
 ## Good to know
 
-- **Changes are not saved.** Rotation and brightness go back at the next start. Change the rotation of Windows in Windows itself.
+- **Changes are saved automatically.** Rotation, brightness and the mode (Easy / Advanced) stay when the Switch is turned off. "Saved." appears at the bottom left.
+- **If it says "Kept until the restart.",** the file for the settings is missing. In SwitchCenter 0.20.1 or later, open "Updates" on the "Drivers" page and press **Let the UEFI save its settings...**
+- **The rotation of Windows** is changed in Windows itself.
 - **If you start with a TV adapter connected,** USB keyboards and drives do not work on this screen. They work in Windows.
 
 ## When something doesn't work

@@ -78,6 +78,8 @@ Joy-Con のドライバー 0.6.0 の不具合です。SwitchCenter で 0.6.3 以
 
 電池のドライバーを 1.0.0.14 以降に更新してください。充電が弱いままになる問題と、残量が早く 0% になる問題を直しています。
 
+弱い充電器では、重い処理の間に電池が減ることがあります。CPU のドライバー 1.0.0.7 以降の自動モードは、このとき CPU のクロックを少しずつ下げます。
+
 ### 電池のドライバーの更新が出てこない
 
 先に SwitchCenter を 0.19.1 以降に更新してください。古い電池のドライバーを手作業で入れ替えると、再起動が途中で止まることがあります。
@@ -108,11 +110,17 @@ GPU モードがオフのときは、CPU で描いています。オンにする
 
 ## 不具合を知らせる
 
-[ドライバーとアプリの Issues](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues) か [UEFI の Issues](https://github.com/hayato41200/Windows-for-Switch/issues) へどうぞ。次のことがあると、調べやすくなります。
+[ドライバーとアプリの Issues](https://github.com/hayato41200/Windows-for-Switch-Drivers/issues) か [UEFI の Issues](https://github.com/hayato41200/Windows-for-Switch/issues) へどうぞ。
+
+SwitchCenter 0.20.1 以降なら、「記録」のページの**報告を作る**で、版や記録を 1 つの ZIP にまとめられます。どこにも送信しないので、できた ZIP を Issue に付けてください。次のことも書いてあると、調べやすくなります。
 
 - 本体の型番と、Windows の版
 - UEFI とドライバーの版（SwitchCenter の「ドライバー」のページ）
 - 何をしたときに、どうなったか
 - 画面の写真（ブルースクリーンなら Stop code の行）
+
+::: warning 古い ZIP は公開しないでください
+SwitchCenter 0.19.3 までの「困ったときの情報を保存」の ZIP には、Bluetooth のアドレスと、近くの Wi-Fi の名前が入っています。
+:::
 
 シリアル番号や MAC アドレス、メールアドレスなどが写っていないか、送る前に確かめてください。
